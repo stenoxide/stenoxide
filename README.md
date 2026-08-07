@@ -87,6 +87,11 @@ residue is visible before you commit to it; but re-encoding is not this tool's
 purpose, and nothing it writes should be kept as a general-purpose copy of a
 photograph.
 
+`stenoxide scan` reports this per container: how many technical chunks it
+carries, how many metadata chunks will be dropped, and how its IDAT stream is
+cut. Two photos that are equally usable are not equally good containers, and
+that line is how you tell them apart before choosing one.
+
 ## Security model
 
 **What it protects.** The payload is encrypted and authenticated, so an attacker

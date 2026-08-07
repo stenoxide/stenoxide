@@ -114,6 +114,39 @@ original cover, and without the password.
 > pair, so reusing it breaks the encryption outright. There is no warning and no
 > recovery.
 
+### The experimental public-key mode
+
+Compiled only with the `pqc` feature, and absent from every release binary. It
+lets a sender hide a message for the holder of a published key, with no password
+agreed beforehand, and it is a **weaker hiding place than the password mode**.
+
+The encapsulation that carries the message key has to be findable by a receiver
+who does not yet have that key. Its 1568 bytes are therefore ordered by a seed
+computed from the container and the recipient's public key, which is to say by
+something a holder of that public key can compute too. They are still placed
+where the cost map sends them, and their content is indistinguishable from
+noise, but their positions are not secret from such a holder. A detector aimed
+at twelve thousand known bits is far stronger than one spread over four
+megapixels, so against the adversary named above this mode may be the difference
+between undetectable and detected. It also carries 1568 bytes less than the same
+container carries under a password.
+
+The optional label, asked for at the terminal by `embed --label`, enters that
+seed and puts the region back out of reach of anybody who does not know it.
+**It is not a password.** It protects neither confidentiality nor authenticity,
+both of which rest entirely on the encapsulation; it decides only *where* those
+1568 bytes hide. It can be short and memorable, and if it leaks nothing is
+decrypted — only the location is learned, and only by somebody who already holds
+that image. The receiver passes `--label` to `extract` and types the same word.
+Whether a label was used at all is not observable: two stego images, one
+labelled and one not, are indistinguishable to anybody holding neither.
+
+**Which mode to use.** If you can agree a strong password over a channel you
+already trust, use the password mode: it is strictly the better hiding place and
+carries more. Use the public-key mode when no such channel exists and getting
+the message across at all is worth a container that a well-equipped laboratory
+has a better chance of flagging.
+
 ## Installation
 
 ### CLI

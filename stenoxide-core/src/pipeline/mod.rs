@@ -36,6 +36,9 @@ pub mod error;
 // turns a sample buffer into a PNG on disk.
 pub(crate) mod frame;
 
+#[cfg(feature = "pqc")]
+pub mod embed_for_recipient;
+
 use std::path::Path;
 
 use zeroize::Zeroizing;
@@ -63,6 +66,9 @@ use crate::stego::sizer::{compute_capacity, validate_payload_fits, EmbeddingMode
 use crate::stego::stc::{stc_decode_safe, stc_encode_safe, StcConfig};
 
 pub use crate::pipeline::error::{OutputError, PipelineError};
+
+#[cfg(feature = "pqc")]
+pub use crate::pipeline::embed_for_recipient::embed_for_recipient;
 
 /// Ciphertext bytes decoded provisionally to tell two salt hypotheses apart.
 ///
@@ -502,6 +508,35 @@ where
         &self,
         stego_path: &Path,
         identity: &Identity,
+        label: Option<&str>,
+    ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
+        // Two carriers answer to one identity, and nothing on the outside says
+        // which is which: a generated container puts the encapsulation at a
+        // fixed offset, an embedded one hides it under the trellis like
+        // everything else. The generated reading is tried first because it is
+        // the cheaper of the two by a wide margin, and a container that is not
+        // one fails it in microseconds. Both failures collapse to the same
+        // sentence, so the order is invisible from outside.
+        if let Ok(recovered) = self.extract_generated_with_identity(stego_path, identity) {
+            return Ok(recovered);
+        }
+        embed_for_recipient::extract_for_recipient(&self.aead, stego_path, identity, label)
+    }
+
+    /// The reading of a *generated* container under an identity.
+    ///
+    /// Split from [`Self::extract_with_identity`] so that the two carriers are
+    /// each one function rather than one function with a branch through it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::extract_with_identity`]: one sentence for every recoverable
+    /// failure.
+    #[cfg(feature = "pqc")]
+    fn extract_generated_with_identity(
+        &self,
+        stego_path: &Path,
+        identity: &Identity,
     ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
         // Step 1 — the same gates a cover goes through, as everywhere else.
         let stego_image = load_and_validate(stego_path)?;
@@ -537,6 +572,52 @@ where
                 payload_bytes: ciphertext_bytes,
             },
         ))
+    }
+
+    /// Hides `plaintext` in the container at `image_path` for the holder of
+    /// `recipient`, writing the result to `output_path`.
+    ///
+    /// **Experimental, and compiled only behind the `pqc` feature.**
+    ///
+    /// The counterpart of [`EmbedPipeline::embed`] for public-key mode: instead
+    /// of deriving keys from a password, it generates a fresh shared secret,
+    /// encapsulates it to the recipient's public key, and embeds both the KEM
+    /// ciphertext and the payload ciphertext using STC.
+    ///
+    /// The layout uses two permutations:
+    /// - **KEM region**: ordered by a public seed `hash(phash || recipient_pk)`,
+    ///   so the recipient can extract it without knowing the shared secret.
+    /// - **Header+Payload**: ordered by the secret `stc_seed` derived from the
+    ///   encapsulated secret, which the recipient obtains after decapsulation.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PipelineError`] when the system RNG cannot be read, the
+    /// compressed payload doesn't fit, no texture candidate passes the container
+    /// gates, a cryptographic step fails, or the file cannot be written.
+    #[cfg(feature = "pqc")]
+    pub fn embed_for_recipient(
+        &self,
+        image_path: &Path,
+        plaintext: Zeroizing<Vec<u8>>,
+        recipient: &crate::crypto::kem::RecipientKey,
+        label: Option<&str>,
+        output_path: &Path,
+    ) -> Result<EmbedReport, PipelineError>
+    where
+        AEAD: AEADCipher,
+        COST: CostProvider,
+        PipelineError: From<<COST as CostProvider>::Error>,
+    {
+        embed_for_recipient::embed_for_recipient(
+            &self.aead,
+            &self.cost,
+            image_path,
+            plaintext,
+            recipient,
+            label,
+            output_path,
+        )
     }
 
     /// Runs the extraction chain once, under one candidate salt.

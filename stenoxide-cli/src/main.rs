@@ -17,19 +17,47 @@
 //! Compiled only when the `pqc` feature is enabled — `cargo install
 //! stenoxide-cli --features pqc`, or `cargo build -p stenoxide-cli --features
 //! pqc` from a checkout — and absent from every release binary until the mode
-//! is finished. It adds one subcommand and one flag to each of two others:
+//! is finished. It adds one subcommand and a flag to three others:
 //!
 //! ```text
 //! stenoxide keygen   --public me.pub --private me.key
 //! stenoxide generate --output container.png --input message.txt --recipient them.pub
+//! stenoxide embed    --input cover.png --output stego.png --recipient them.pub
+//! stenoxide embed    --input cover.png --output stego.png --recipient them.pub --label
 //! stenoxide extract  --input container.png --identity me.key
+//! stenoxide extract  --input container.png --identity me.key --label
 //! ```
 //!
 //! The recipient publishes `me.pub` and keeps `me.key`. A sender needs only the
-//! public file, and there is no password to agree on beforehand. It applies to
-//! `generate` alone: `embed` has a design question of its own to settle before
-//! it can offer the same thing, and offering half of it would be worse than
-//! offering none.
+//! public file, and there is no password to agree on beforehand.
+//!
+//! # What `embed --recipient` costs, and why it is not the default
+//!
+//! Under a password every hidden bit lands where the cost map sends it and
+//! nowhere else. Under a recipient key one region cannot: the encapsulation
+//! that carries the message key has to be findable by somebody who does not yet
+//! have that key, so its 1568 bytes are ordered by a seed anybody can compute
+//! from the container and the public key. They are still placed by the cost
+//! map, and their content is indistinguishable from noise, but their *positions*
+//! are not secret from a holder of the public key. A test aimed at twelve
+//! thousand known bits is far stronger than one spread over four megapixels, so
+//! this mode is, in undetectability, the weaker of the two. It also carries 1568
+//! bytes less.
+//!
+//! `--label` asks at the terminal for a word that enters that seed, which puts
+//! the region back out of reach of anybody who does not know it. It is not a
+//! password: it protects neither the message's confidentiality nor its
+//! authenticity, both of which rest entirely on the encapsulation. It can be
+//! short and memorable, and if it leaks nothing is decrypted, only the region's
+//! location is learned, and only by somebody already holding that image. The
+//! receiver passes `--label` to `extract` and types the same word; a wrong one,
+//! or a forgotten one, ends in the same sentence every other extraction failure
+//! ends in. Whether a label was used is not observable from the outside: two
+//! stego images, one labelled and one not, are indistinguishable to anybody
+//! holding neither.
+//!
+//! Choose it when there is no channel to agree a password on. When there is
+//! one, the password mode is the better hiding place.
 //!
 //! The passphrase that protects a private key file is local to the machine it
 //! is on. It is not the password of the symmetric modes and it is never shared
@@ -171,6 +199,21 @@ const PASSWORD_PROMPT: &str = "Password: ";
 /// here is a user reaching for the password they hide messages under.
 #[cfg(feature = "pqc")]
 const KEY_PASSPHRASE_PROMPT: &str = "Passphrase for the private key file: ";
+/// What the terminal asks for the optional location label.
+///
+/// Read the way a password is read, with echo disabled, for one reason only:
+/// keeping it out of the shell history. It is not a password and the guidance
+/// below says so before it is typed.
+#[cfg(feature = "pqc")]
+const LOCATION_LABEL_PROMPT: &str = "Location label (empty for none): ";
+/// Said before the label is asked for, so nobody mistakes it for a password.
+#[cfg(feature = "pqc")]
+const LOCATION_LABEL_GUIDANCE: &str = concat!(
+    "A location label decides where the key transport hides, not what protects\n",
+    "the message. It is not a password: it can be short and memorable, and if it\n",
+    "leaks, neither confidentiality nor authenticity is lost. Only somebody who\n",
+    "already holds this exact image gains anything from knowing it.\n",
+);
 
 /// Prompt shown for the second reading of a new passphrase.
 #[cfg(feature = "pqc")]
@@ -387,6 +430,20 @@ enum Command {
         /// standard input is not read at all and any redirection is ignored.
         #[arg(long, short = 'p', value_name = "PATH")]
         payload: Option<PathBuf>,
+        /// EXPERIMENTAL. Public key file of the recipient, from stenoxide
+        /// keygen. When given, no password is asked for: the message key is
+        /// encapsulated to this key and travels inside the container, which
+        /// costs 1568 bytes of capacity.
+        // No short form, for the reason `generate --recipient` gives.
+        #[cfg(feature = "pqc")]
+        #[arg(long, value_name = "PATH")]
+        recipient: Option<PathBuf>,
+        /// EXPERIMENTAL. Ask for a location label, which decides where the key
+        /// transport hides. Not a password: it protects nothing, and the
+        /// receiver needs the same one. Typed at the terminal, never here.
+        #[cfg(feature = "pqc")]
+        #[arg(long, requires = "recipient")]
+        label: bool,
         /// Overwrite the output file if it already exists.
         #[arg(long, short = 'f')]
         force: bool,
@@ -462,6 +519,11 @@ enum Command {
         #[cfg(feature = "pqc")]
         #[arg(long, value_name = "PATH")]
         identity: Option<PathBuf>,
+        /// EXPERIMENTAL. Ask for the location label the sender used. Without
+        /// the one they chose, the container reads as carrying nothing.
+        #[cfg(feature = "pqc")]
+        #[arg(long, requires = "identity")]
+        label: bool,
         /// Where to write the recovered payload, the hidden file or message.
         /// Written to standard output when absent. A directory receives a file
         /// named after the type of the content; a path without an extension is
@@ -522,6 +584,21 @@ struct ScanArgs {
     json: bool,
 }
 
+/// Where `embed` gets the key it encrypts under.
+///
+/// The counterpart of [`GenerateKeySource`] for the container the user brought
+/// themselves, and a type for the same reason: the second variant does not
+/// exist in a default build.
+enum EmbedKeySource {
+    /// A password read from the terminal. The default, and the only mode a
+    /// release binary offers.
+    Password,
+    /// A recipient's public key file, and whether a location label is to be
+    /// asked for. No password is read at all.
+    #[cfg(feature = "pqc")]
+    Recipient(PathBuf, bool),
+}
+
 /// Where `generate` gets the key it encrypts under.
 ///
 /// A type rather than an `Option<&Path>` threaded through the run function: the
@@ -542,9 +619,10 @@ enum GenerateKeySource {
 enum ExtractKeySource {
     /// A password read from the terminal.
     Password,
-    /// A private key file, unlocked by its own local passphrase.
+    /// A private key file, unlocked by its own local passphrase, and whether a
+    /// location label is to be asked for.
     #[cfg(feature = "pqc")]
-    Identity(PathBuf),
+    Identity(PathBuf, bool),
 }
 
 fn main() -> ExitCode {
@@ -556,8 +634,21 @@ fn main() -> ExitCode {
             input,
             output,
             payload,
+            #[cfg(feature = "pqc")]
+            recipient,
+            #[cfg(feature = "pqc")]
+            label,
             force,
-        } => run_embed(input, output, payload.as_deref(), *force),
+        } => {
+            #[cfg(feature = "pqc")]
+            let source = match recipient {
+                Some(path) => EmbedKeySource::Recipient(path.clone(), *label),
+                None => EmbedKeySource::Password,
+            };
+            #[cfg(not(feature = "pqc"))]
+            let source = EmbedKeySource::Password;
+            run_embed(input, output, payload.as_deref(), *force, &source)
+        }
         Command::Generate {
             output,
             input,
@@ -587,12 +678,14 @@ fn main() -> ExitCode {
             input,
             #[cfg(feature = "pqc")]
             identity,
+            #[cfg(feature = "pqc")]
+            label,
             payload_out,
             force,
         } => {
             #[cfg(feature = "pqc")]
             let source = match identity {
-                Some(path) => ExtractKeySource::Identity(path.clone()),
+                Some(path) => ExtractKeySource::Identity(path.clone(), *label),
                 None => ExtractKeySource::Password,
             };
             #[cfg(not(feature = "pqc"))]
@@ -612,6 +705,87 @@ fn main() -> ExitCode {
             eprintln!("{message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// What `embed` was given to encrypt under, once the terminal has been read.
+///
+/// The password mode carries the password; the recipient mode carries only the
+/// location label, because the public key was read from disk before either
+/// prompt and does not need carrying twice.
+enum EmbedSecret {
+    /// The password of the symmetric mode.
+    Password(Zeroizing<Vec<u8>>),
+    /// The optional location label of the asymmetric mode. `None` when the user
+    /// did not ask for one.
+    #[cfg(feature = "pqc")]
+    Recipient(Option<String>),
+}
+
+/// Said before the first prompt of an embedding against a recipient.
+///
+/// The capacity is 1568 bytes lower than the same container offers under a
+/// password, and a user who does not know that reads the refusal below as a
+/// contradiction of what `scan` told them an hour ago.
+#[cfg(feature = "pqc")]
+const RECIPIENT_CAPACITY_NOTICE: &str = concat!(
+    "Public-key mode: the key transport takes 1568 bytes of this container's\n",
+    "capacity, so it carries that much less than `scan` reported for it.",
+);
+
+/// The one sentence for a state the type system nearly rules out.
+///
+/// A recipient secret without a recipient key cannot be produced by `main`:
+/// both come from the same `EmbedKeySource`. It is a sentence rather than a
+/// `panic!` because nothing in this file panics.
+#[cfg(feature = "pqc")]
+const EMBED_INTERNAL_MISMATCH: &str =
+    "Error: the recipient key and the embedding mode disagree; nothing was written.";
+
+/// Reads whatever the chosen mode needs from the terminal.
+///
+/// One function for both modes so that the caller asks once and does not have
+/// to know which prompt was shown.
+///
+/// # Errors
+///
+/// Returns a message when the terminal cannot be read.
+fn read_embed_secret(key_source: &EmbedKeySource) -> Result<EmbedSecret, String> {
+    match key_source {
+        EmbedKeySource::Password => read_password().map(EmbedSecret::Password),
+        #[cfg(feature = "pqc")]
+        EmbedKeySource::Recipient(_, wants_label) => {
+            read_location_label(*wants_label).map(EmbedSecret::Recipient)
+        }
+    }
+}
+
+/// Reads the optional location label, with echo disabled.
+///
+/// Echo is off for one reason and it is not secrecy: a label typed in the clear
+/// is a label in the scrollback, and a label given as an argument is a label in
+/// the shell history. The guidance printed first says what it is and what it is
+/// not, because a user who treats it as a password will pick something they
+/// cannot repeat and gain nothing for the trouble.
+///
+/// An empty answer is `None`, and produces a container indistinguishable from
+/// one embedded with no label at all.
+///
+/// # Errors
+///
+/// Returns a message when the terminal cannot be read.
+#[cfg(feature = "pqc")]
+fn read_location_label(wanted: bool) -> Result<Option<String>, String> {
+    if !wanted {
+        return Ok(None);
+    }
+    eprint!("{LOCATION_LABEL_GUIDANCE}");
+    let label = rpassword::prompt_password(LOCATION_LABEL_PROMPT)
+        .map_err(|err| format!("Error: could not read the label: {err}"))?;
+    if label.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(label))
     }
 }
 
@@ -907,6 +1081,7 @@ fn run_embed(
     output: &Path,
     payload: Option<&Path>,
     force: bool,
+    key_source: &EmbedKeySource,
 ) -> Result<(), String> {
     // Before anything is asked of the user: a container that will be refused is
     // refused now, rather than after a passphrase has been typed for nothing.
@@ -928,7 +1103,21 @@ fn run_embed(
         None => None,
     };
 
-    let password = read_password()?;
+    // The recipient file is read before anything is asked for, on the same
+    // principle as the container and the destination above: a key file that is
+    // not one wastes whatever is typed next.
+    #[cfg(feature = "pqc")]
+    let recipient = match key_source {
+        EmbedKeySource::Recipient(path, _) => Some(read_recipient_key(path)?),
+        EmbedKeySource::Password => None,
+    };
+    // And the toll is announced before the first prompt, so a user who did not
+    // expect it learns of it while the decision is still theirs to change.
+    #[cfg(feature = "pqc")]
+    if recipient.is_some() {
+        eprintln!("{RECIPIENT_CAPACITY_NOTICE}");
+    }
+    let secret = read_embed_secret(key_source)?;
 
     // With `--payload` standard input is not touched at all, redirected or not.
     let plaintext = match source {
@@ -947,7 +1136,27 @@ fn run_embed(
     // printed below states both.
     let activity = progress::Activity::start();
 
-    let outcome = EmbedPipeline::default_secure().embed(input, plaintext, password, output);
+    let outcome = match secret {
+        EmbedSecret::Password(password) => {
+            EmbedPipeline::default_secure().embed(input, plaintext, password, output)
+        }
+        #[cfg(feature = "pqc")]
+        EmbedSecret::Recipient(label) => {
+            // Unreachable with a `None` recipient: both come from the same
+            // `EmbedKeySource`, one line apart. A sentence rather than a
+            // `panic!`, because nothing in this file panics.
+            let Some(recipient) = recipient.as_ref() else {
+                return Err(EMBED_INTERNAL_MISMATCH.to_string());
+            };
+            EmbedPipeline::default_secure().embed_for_recipient(
+                input,
+                plaintext,
+                recipient,
+                label.as_deref(),
+                output,
+            )
+        }
+    };
 
     activity.finish();
 
@@ -1272,9 +1481,14 @@ fn run_extract(
             let password = read_password()?;
             EmbedPipeline::default_secure().extract(input, password)
         }
-        ExtractKeySource::Identity(path) => {
+        ExtractKeySource::Identity(path, wants_label) => {
             let identity = read_identity(path)?;
-            EmbedPipeline::default_secure().extract_with_identity(input, &identity)
+            let label = read_location_label(*wants_label)?;
+            EmbedPipeline::default_secure().extract_with_identity(
+                input,
+                &identity,
+                label.as_deref(),
+            )
         }
     };
     #[cfg(not(feature = "pqc"))]
@@ -2235,7 +2449,13 @@ mod tests {
         assert!(
             matches!(
                 cli.command,
-                Command::Embed { input, output, payload, force }
+                Command::Embed {
+                    input,
+                    output,
+                    payload,
+                    force,
+                    ..
+                }
                     if input == Path::new("cover.png")
                         && output == Path::new("stego.png")
                         && payload.as_deref() == Some(Path::new("secret.zip"))
@@ -2352,13 +2572,26 @@ mod tests {
                     input,
                     output,
                     payload,
+                    #[cfg(feature = "pqc")]
+                    recipient,
+                    #[cfg(feature = "pqc")]
+                    label,
                     force,
-                } => write!(
-                    formatter,
-                    "embed {} {} {payload:?} force={force}",
-                    input.display(),
-                    output.display()
-                ),
+                } => {
+                    #[cfg(feature = "pqc")]
+                    let asymmetric = match recipient {
+                        Some(path) => format!(" recipient={} label={label}", path.display()),
+                        None => String::new(),
+                    };
+                    #[cfg(not(feature = "pqc"))]
+                    let asymmetric = String::new();
+                    write!(
+                        formatter,
+                        "embed {} {} {payload:?} force={force}{asymmetric}",
+                        input.display(),
+                        output.display()
+                    )
+                }
                 Command::Generate {
                     output,
                     input,
@@ -2396,12 +2629,14 @@ mod tests {
                     input,
                     #[cfg(feature = "pqc")]
                     identity,
+                    #[cfg(feature = "pqc")]
+                    label,
                     payload_out,
                     force,
                 } => {
                     #[cfg(feature = "pqc")]
                     let identity = match identity {
-                        Some(path) => format!(" identity={}", path.display()),
+                        Some(path) => format!(" identity={} label={label}", path.display()),
                         None => String::new(),
                     };
                     #[cfg(not(feature = "pqc"))]

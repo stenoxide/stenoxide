@@ -476,3 +476,26 @@ what you sent before, and it cannot know what else exists in the world. The one
 part of them it does catch is two look-alike containers inside a single scan,
 which is a reason to run `scan` and not a reason to stop thinking about either
 rule.
+
+## The public-key mode hides less well than the password mode
+
+`embed --recipient` writes the key encapsulation into a region whose positions
+are derived from the container and the recipient's public key. Anybody holding
+that public key can recompute them, which hands a steganalyst roughly twelve
+thousand bit positions known to carry payload. Nothing is decrypted by this —
+the encapsulation is indistinguishable from random — but a test aimed at known
+positions is far stronger than one spread across the whole image. Treat this
+mode as a trade of undetectability for the convenience of needing no prior
+channel, and prefer the password mode whenever you have one.
+
+`--label` mixes a word of your choosing into that derivation and takes the
+region back out of reach of anybody who does not know it. It is not a password:
+the message's confidentiality and authenticity do not depend on it in any way,
+and a leaked label costs you only the location of those bytes, and only against
+somebody who already holds the image. Pick something you and the receiver will
+both remember rather than something strong; a label neither of you can reproduce
+loses the message, and a strong one buys nothing a weak one does not.
+
+A capacity note that follows from the above: a container carries 1568 bytes less
+under `--recipient` than `scan` reports for it. The refusal for an oversized
+payload says so, and `embed` warns before it asks for anything.

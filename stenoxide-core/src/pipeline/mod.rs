@@ -36,6 +36,11 @@ pub mod error;
 // turns a sample buffer into a PNG on disk.
 pub(crate) mod frame;
 
+// The fragment format that lets one payload span several containers. Private
+// to the pipeline: the split is an operation of this layer, and nothing below
+// it needs to know a payload was ever cut up.
+pub(crate) mod split;
+
 #[cfg(feature = "pqc")]
 pub mod embed_for_recipient;
 
@@ -46,8 +51,8 @@ use zeroize::Zeroizing;
 use crate::cost::hill::{CostError, HillCostProvider};
 use crate::cost::CostProvider;
 use crate::crypto::aead::{
-    compress_and_encrypt, decrypt_and_decompress, AEADCipher, AEADError, CryptoError,
-    XChaCha20Poly1305Cipher,
+    compress, compress_and_encrypt, decompress, decrypt_and_decompress, AEADCipher, AEADError,
+    CryptoError, XChaCha20Poly1305Cipher,
 };
 use crate::crypto::expand::{expand_master_key, DerivedKeys};
 use crate::crypto::kdf::{Argon2Kdf, KeyDeriver};
@@ -179,6 +184,27 @@ enum Attempt {
     /// decoded to nonsense, in which case the discriminator rejects both
     /// hypotheses and the caller moves on to the alternative.
     Rejected(Zeroizing<Vec<u8>>),
+}
+
+/// The first pair of containers in a set that derive one perceptual salt, as
+/// positions into that set.
+///
+/// Returns `None` when every salt is distinct, which is the ordinary case.
+///
+/// Written as a scan over pairs rather than through a hash map: a set is a
+/// handful of photographs, the quadratic cost is a few dozen comparisons, and
+/// reporting *which two* collide — which is what the caller has to say to be
+/// useful — is what a grouping would have to reconstruct afterwards anyway.
+fn first_shared_salt(salts: &[PHashSalt]) -> Option<(usize, usize)> {
+    for (first, salt) in salts.iter().enumerate() {
+        for (offset, other) in salts.iter().enumerate().skip(first + 1) {
+            if salt == other {
+                return Some((first, offset));
+            }
+        }
+    }
+
+    None
 }
 
 impl<KDF, AEAD, COST> EmbedPipeline<KDF, AEAD, COST>
@@ -334,6 +360,201 @@ where
             effective_bpp: embedded_bits as f32 / pixel_count.max(1) as f32,
             image_dimensions,
         })
+    }
+
+    /// Hides one `plaintext` across several containers, writing one stego image
+    /// per pair in `containers`.
+    ///
+    /// The capacity of a set is the sum of its members rather than the largest
+    /// of them, which is what this exists for: a message too long for any one
+    /// photograph fits across three.
+    ///
+    /// # What each container ends up holding
+    ///
+    /// The message is compressed once, whole, and the compressed bytes are cut
+    /// into one fragment per container, in proportion to what each can carry.
+    /// Every fragment is then embedded by [`EmbedPipeline::embed`] exactly as a
+    /// message of its own would be: its own perceptual salt, its own key, its
+    /// own nonce, its own permutation. Nothing is shared between the containers
+    /// and no key is centralised, which is what keeps each stego image
+    /// indistinguishable from one carrying an unsplit message.
+    ///
+    /// **All of them are required.** This is fragmentation, not a threshold
+    /// scheme: losing one container loses the message.
+    ///
+    /// # Why the salts are compared first
+    ///
+    /// Two containers that derive one salt produce one key and one nonce under
+    /// one password. For two unrelated messages that is a hazard the front-end
+    /// warns about; here it would be this function encrypting two fragments of
+    /// *the same message* under an identical keystream, which is the worst case
+    /// of nonce reuse there is and would be entirely self-inflicted. The set is
+    /// therefore refused before the password is used for anything, and there is
+    /// no flag to proceed anyway.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`PipelineError`] when the set is empty or larger than the
+    /// fragment header can count, when two of its containers share a perceptual
+    /// salt, when the message does not fit across the set, or whatever the
+    /// per-container chain refused.
+    pub fn embed_set(
+        &self,
+        containers: &[(impl AsRef<Path>, impl AsRef<Path>)],
+        plaintext: Zeroizing<Vec<u8>>,
+        password: Zeroizing<Vec<u8>>,
+    ) -> Result<Vec<EmbedReport>, PipelineError> {
+        if containers.is_empty() || containers.len() > split::MAX_FRAGMENTS {
+            return Err(PipelineError::Sizer(SizerError::PayloadTooLarge {
+                payload: plaintext.len(),
+                available: 0,
+                deficit: plaintext.len(),
+            }));
+        }
+
+        // A single container is the path that already exists, byte for byte. It
+        // is not merely an optimisation: a set of one must produce the very same
+        // file the unsplit path produces, or an image made before this existed
+        // would read differently from one made after.
+        if let [(input, output)] = containers {
+            return self
+                .embed(input.as_ref(), plaintext, password, output.as_ref())
+                .map(|report| vec![report]);
+        }
+
+        // Step 1 — every container is measured before anything is asked of the
+        // message. Each one is loaded, salted and costed exactly as the single
+        // path would, so a set holding one unusable photograph is refused here
+        // rather than halfway through writing the others.
+        let mut allowances = Vec::with_capacity(containers.len());
+        let mut salts = Vec::with_capacity(containers.len());
+
+        for (input, _) in containers {
+            let image = load_and_validate(input.as_ref())?;
+            let salt = compute_stable_phash(&image)?;
+
+            let cost_map = self.cost.compute(&image)?;
+            let capacity = compute_capacity(&cost_map, EmbeddingMode::Symmetric);
+            drop(cost_map);
+
+            // What is left for a fragment once the frame and the fragment
+            // header have been paid for. Saturating: a container too small to
+            // pay for its own overhead carries nothing rather than wrapping
+            // into an enormous allowance.
+            allowances.push(
+                capacity
+                    .available_bytes()
+                    .saturating_sub(frame::FRAME_OVERHEAD_BYTES)
+                    .saturating_sub(split::FRAGMENT_HEADER_BYTES),
+            );
+            salts.push(salt);
+        }
+
+        // Step 2 — the gate. Compared before the password is stretched, so a
+        // user who picked two frames of one burst is told while it still costs
+        // them nothing.
+        if let Some((first, second)) = first_shared_salt(&salts) {
+            return Err(PipelineError::SharedSalt { first, second });
+        }
+        drop(salts);
+
+        // Step 3 — the message is compressed once, whole. Compressing each
+        // fragment separately would lose the ratio that makes a set worth
+        // assembling; see the `split` module.
+        let compressed = compress(plaintext.as_slice())?;
+        drop(plaintext);
+
+        // Step 4 — the set has to have room for the compressed message before
+        // any of it is written. The figures quoted are of the set, not of one
+        // photograph, because that is the question the user asked.
+        let available: usize = allowances.iter().sum();
+        if compressed.len() > available {
+            return Err(PipelineError::Sizer(SizerError::PayloadTooLarge {
+                payload: compressed.len(),
+                available,
+                deficit: compressed.len() - available,
+            }));
+        }
+
+        let fragments = split::split_payload_weighted(&compressed, &allowances)
+            .map_err(|_| PipelineError::MalformedSet)?;
+        drop(compressed);
+
+        // Step 5 — each fragment takes the ordinary path into its own
+        // container. The password is cloned per container because each one
+        // stretches it against a salt of its own; every copy is a `Zeroizing`
+        // and dies with the call it was made for.
+        let mut reports = Vec::with_capacity(containers.len());
+        for ((input, output), fragment) in containers.iter().zip(fragments) {
+            reports.push(self.embed(
+                input.as_ref(),
+                fragment,
+                password.clone(),
+                output.as_ref(),
+            )?);
+        }
+        drop(password);
+
+        Ok(reports)
+    }
+
+    /// Recovers a message split across `stego_paths`.
+    ///
+    /// The order the paths arrive in does not matter: every fragment carries
+    /// its own index, so a user may name their files however they like.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AEADError::AuthenticationFailed`], wrapped in a
+    /// [`PipelineError`], for every recoverable failure — a wrong password, a
+    /// container carrying nothing, a fragment missing, a fragment belonging to
+    /// another message, a damaged payload. They are one answer on purpose:
+    /// distinguishing them would say how many pieces a set has and which of
+    /// them the holder is missing, which is an oracle about the set exactly as
+    /// the single sentence of the unsplit path is an oracle about one image.
+    pub fn extract_set(
+        &self,
+        stego_paths: &[impl AsRef<Path>],
+        password: Zeroizing<Vec<u8>>,
+    ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
+        let rejected = || {
+            PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed))
+        };
+
+        if stego_paths.is_empty() {
+            return Err(rejected());
+        }
+
+        // One image is the path that already exists, unchanged. A stego image
+        // made before any of this existed carries no fragment header, and this
+        // is the branch that still reads it.
+        if let [only] = stego_paths {
+            return self.extract(only.as_ref(), password);
+        }
+
+        // Every container is read on its own terms: its own salt, its own key,
+        // its own permutation. What comes back is a fragment rather than a
+        // message, and none of them means anything until all of them are in.
+        let mut fragments = Vec::with_capacity(stego_paths.len());
+        let mut payload_bytes = 0usize;
+
+        for path in stego_paths {
+            let (fragment, report) = self.extract(path.as_ref(), password.clone())?;
+            payload_bytes += report.payload_bytes;
+            fragments.push(fragment);
+        }
+        drop(password);
+
+        // The set is judged as a whole, and every way it can fail to be one
+        // collapses into the single sentence. How many pieces are missing, and
+        // which, is precisely what must not be said.
+        let compressed = split::reassemble_payload(&fragments).map_err(|_| rejected())?;
+        drop(fragments);
+
+        let plaintext = decompress(compressed.as_slice()).map_err(|_| rejected())?;
+        drop(compressed);
+
+        Ok((plaintext, ExtractReport { payload_bytes }))
     }
 
     /// Recovers the message hidden in the stego image at `stego_path`.

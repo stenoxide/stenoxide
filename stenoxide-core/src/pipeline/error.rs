@@ -81,6 +81,27 @@ pub enum PipelineError {
     Crypto(CryptoError),
     /// The stego image could not be written to disk.
     Output(OutputError),
+    /// Two containers of one set derive the same perceptual salt.
+    ///
+    /// Only ever reported when a payload is being split across several
+    /// containers, and only before the password has been used for anything. Two
+    /// images that hash alike produce one key and one nonce under one password,
+    /// so putting two fragments of a single message in them would encrypt both
+    /// under an identical keystream. The fields are positions into the set the
+    /// caller passed in, so a front-end can name the two files without this
+    /// layer knowing what a file name is.
+    SharedSalt {
+        /// Position of the first of the two containers.
+        first: usize,
+        /// Position of the second.
+        second: usize,
+    },
+    /// The set of containers cannot carry a split payload at all.
+    ///
+    /// Empty, or larger than the fragment header can count. Distinct from
+    /// [`PipelineError::Sizer`], which is a set of usable containers with too
+    /// little room between them.
+    MalformedSet,
 }
 
 impl fmt::Display for PipelineError {
@@ -102,6 +123,15 @@ impl fmt::Display for PipelineError {
             PipelineError::Stc(err) => write!(f, "{err}"),
             PipelineError::Crypto(err) => write!(f, "{err}"),
             PipelineError::Output(err) => write!(f, "{err}"),
+            PipelineError::SharedSalt { .. } => write!(
+                f,
+                "two of these images look alike enough to derive the same key, so one message \
+                 must not be split between them; replace one of them with a different photograph"
+            ),
+            PipelineError::MalformedSet => write!(
+                f,
+                "a message can be split across between one and 255 containers"
+            ),
         }
     }
 }
@@ -118,6 +148,9 @@ impl std::error::Error for PipelineError {
             PipelineError::Stc(err) => Some(err),
             PipelineError::Crypto(err) => Some(err),
             PipelineError::Output(err) => Some(err),
+            // Both are conditions of this layer itself rather than a failure
+            // reported from below, so there is nothing to chain to.
+            PipelineError::SharedSalt { .. } | PipelineError::MalformedSet => None,
         }
     }
 }

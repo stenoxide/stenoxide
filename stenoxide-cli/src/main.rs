@@ -233,6 +233,33 @@ send the public key to is ever asked for it.
 There is no recovery: lose it and everything sent to this key is unreadable.
 ";
 
+/// Said after a message has been written across several containers.
+///
+/// The one thing a user of this mode has to know and will not discover on their
+/// own until it is too late: every file is required. It is said after the
+/// reports rather than before the prompt because it is about what to do with
+/// the files that now exist, not about a decision still to be taken.
+const SPLIT_NOTICE: &str = "\
+All of these images are needed to read the message; any one of them alone says
+nothing. Keep them together, and note that sending several photographs to one
+person at one time is itself a pattern somebody may notice.";
+
+/// The refusal a set gets in public-key mode.
+///
+/// The asymmetric mode has no split path — see the branch that prints this —
+/// and using only the first container silently would hide a message the user
+/// believes is spread across five.
+#[cfg(feature = "pqc")]
+const RECIPIENT_SET_UNSUPPORTED: &str = "\
+Error: --recipient hides a message in one container, not across several.
+       Use a single --input with --output, or hide it under a password instead.";
+
+/// The same refusal, from the reading end.
+#[cfg(feature = "pqc")]
+const EXTRACT_RECIPIENT_SET_UNSUPPORTED: &str = "\
+Error: --identity reads one container, not several.
+       Give a single --input.";
+
 /// The line that ends a message typed at the terminal.
 ///
 /// The convention `mail` established, chosen over end of file for the reason
@@ -409,9 +436,11 @@ enum Command {
     Embed {
         /// Container image: the photo the message is hidden inside. Must be a
         /// PNG of at least 2000x2000 pixels that has never been
-        /// JPEG-compressed.
-        #[arg(long, short = 'i', value_name = "PATH")]
-        input: PathBuf,
+        /// JPEG-compressed. Repeat it, with a matching --output each time, to
+        /// split one message across several photos; all of them are then needed
+        /// to read it back.
+        #[arg(long, short = 'i', value_name = "PATH", num_args = 1, required = true)]
+        input: Vec<PathBuf>,
         // Why there is no default, and why one will not be added. A name
         // derived from the container — cover.png becoming cover.stego.png —
         // writes the link between the two files into the filesystem, which is
@@ -423,9 +452,9 @@ enum Command {
         /// Where to write the resulting stego image: the full path, file name
         /// included. Always written as PNG. There is no default, because a name
         /// derived from the container would record the link between the two on
-        /// disk.
-        #[arg(long, short = 'o', value_name = "PATH")]
-        output: PathBuf,
+        /// disk. Give exactly as many as there are --input, in the same order.
+        #[arg(long, short = 'o', value_name = "PATH", num_args = 1, required = true)]
+        output: Vec<PathBuf>,
         /// File to hide. Read from standard input when absent; when given,
         /// standard input is not read at all and any redirection is ignored.
         #[arg(long, short = 'p', value_name = "PATH")]
@@ -509,9 +538,11 @@ enum Command {
     /// Recover a hidden message from a stego image and write it to standard
     /// output.
     Extract {
-        /// The stego image to read.
-        #[arg(long, short = 'i', value_name = "PATH")]
-        input: PathBuf,
+        /// The stego image to read. Repeat it to reassemble a message that was
+        /// split across several images; the order does not matter, and all of
+        /// them are needed.
+        #[arg(long, short = 'i', value_name = "PATH", num_args = 1, required = true)]
+        input: Vec<PathBuf>,
         /// EXPERIMENTAL. Private key file to read the container with, from
         /// stenoxide keygen. When given, no password is asked for: the
         /// container is read with this identity instead. The passphrase you are
@@ -1077,21 +1108,36 @@ fn describe_embed_rejection(path: &Path, error: &ValidationError) -> String {
 /// layer that refused, which already phrases its failures for a user; see
 /// [`describe_embed_failure`] for the one case that is rewritten.
 fn run_embed(
-    input: &Path,
-    output: &Path,
+    inputs: &[PathBuf],
+    outputs: &[PathBuf],
     payload: Option<&Path>,
     force: bool,
     key_source: &EmbedKeySource,
 ) -> Result<(), String> {
-    // Before anything is asked of the user: a container that will be refused is
-    // refused now, rather than after a passphrase has been typed for nothing.
-    drop(load_container_for_embed(input)?);
+    // The two lists are the set, and a mismatch is a typo rather than an
+    // instruction: there is no rule that could pair three photographs with two
+    // destinations, and guessing one would write a file the user did not name.
+    if inputs.len() != outputs.len() {
+        return Err(mismatched_set_message(inputs.len(), outputs.len()));
+    }
 
-    // And the destination, for the same reason and at the same cost. Everything
-    // this checks was knowable before the first byte was read; leaving it to the
-    // write means learning it after the passphrase, the message and a minute of
-    // Argon2id and HILL, with nothing to show for any of it.
-    refuse_unwritable_output(output, force)?;
+    // Before anything is asked of the user: every container that will be
+    // refused is refused now, rather than after a passphrase has been typed for
+    // nothing. All of them are judged, not merely the first, because a set is
+    // accepted or refused as a whole.
+    for input in inputs {
+        drop(load_container_for_embed(input)?);
+    }
+
+    // And the destinations, for the same reason and at the same cost.
+    // Everything this checks was knowable before the first byte was read;
+    // leaving it to the write means learning it after the passphrase, the
+    // message and a minute of Argon2id and HILL, with nothing to show for any
+    // of it. Every output of the set is judged before anything is asked for.
+    refuse_repeated_outputs(outputs)?;
+    for output in outputs {
+        refuse_unwritable_output(output, force)?;
+    }
 
     // And for the same reason, a payload path that cannot be read is settled
     // here too — a mistyped path is exactly as much a wasted passphrase as a
@@ -1138,7 +1184,16 @@ fn run_embed(
 
     let outcome = match secret {
         EmbedSecret::Password(password) => {
-            EmbedPipeline::default_secure().embed(input, plaintext, password, output)
+            // One entry point for both, and the set of one is not a special
+            // case here: the pipeline routes it back to the unsplit path, so
+            // the file written is the file that has always been written.
+            let set: Vec<(&Path, &Path)> = inputs
+                .iter()
+                .map(PathBuf::as_path)
+                .zip(outputs.iter().map(PathBuf::as_path))
+                .collect();
+
+            EmbedPipeline::default_secure().embed_set(&set, plaintext, password)
         }
         #[cfg(feature = "pqc")]
         EmbedSecret::Recipient(label) => {
@@ -1148,21 +1203,75 @@ fn run_embed(
             let Some(recipient) = recipient.as_ref() else {
                 return Err(EMBED_INTERNAL_MISMATCH.to_string());
             };
-            EmbedPipeline::default_secure().embed_for_recipient(
-                input,
-                plaintext,
-                recipient,
-                label.as_deref(),
-                output,
-            )
+
+            // The public-key mode carries a key transport of its own and has
+            // no split path: a set would need one encapsulation per container
+            // and a way to say which fragment each carries, which is a design
+            // rather than a flag. Refused plainly instead of silently using
+            // only the first photograph.
+            if inputs.len() > 1 {
+                return Err(RECIPIENT_SET_UNSUPPORTED.to_string());
+            }
+
+            let (Some(input), Some(output)) = (inputs.first(), outputs.first()) else {
+                return Err(EMBED_INTERNAL_MISMATCH.to_string());
+            };
+
+            EmbedPipeline::default_secure()
+                .embed_for_recipient(input, plaintext, recipient, label.as_deref(), output)
+                .map(|report| vec![report])
         }
     };
 
     activity.finish();
 
-    let report = outcome.map_err(|err| describe_embed_failure(&err))?;
+    let reports = outcome.map_err(|err| describe_embed_failure(&err))?;
 
-    print_report(&report, output);
+    for (report, output) in reports.iter().zip(outputs.iter()) {
+        print_report(report, output);
+    }
+
+    if reports.len() > 1 {
+        println!("\n{SPLIT_NOTICE}");
+    }
+
+    Ok(())
+}
+
+/// What a user is told when the two lists of a set do not line up.
+///
+/// A count rather than a rule, because the mistake is nearly always a flag left
+/// off one list and the two numbers are what makes that visible at a glance.
+fn mismatched_set_message(inputs: usize, outputs: usize) -> String {
+    format!(
+        "Error: {inputs} container(s) were given and {outputs} destination(s).\n       \
+         Each --input needs its own --output, in the same order.\n       \
+         For example: --input a.png --output a-out.png --input b.png --output b-out.png"
+    )
+}
+
+/// Refuses a set that would write two of its containers to one file.
+///
+/// The second write would overwrite the first, and the set would be one
+/// fragment short with nothing to say so — the message would simply never come
+/// back. It is checked before the password like every other destination.
+///
+/// # Errors
+///
+/// Returns the message to print when a destination is named twice.
+fn refuse_repeated_outputs(outputs: &[PathBuf]) -> Result<(), String> {
+    for (position, output) in outputs.iter().enumerate() {
+        if outputs[..position].contains(output) {
+            return Err(format!(
+                "Error: {} is named as a destination more than once.\n       \
+                 Each container of the set needs a file of its own; the second \
+                 would overwrite the first\n       \
+                 and the message could never be reassembled.",
+                output.display()
+            ));
+        }
+    }
+
     Ok(())
 }
 
@@ -1445,7 +1554,7 @@ fn print_report(report: &EmbedReport, output: &Path) {
 /// distinct guidance message instead; see [`write_recovered_to_stdout`] for why
 /// that is not the oracle the failure sentence avoids.
 fn run_extract(
-    input: &Path,
+    inputs: &[PathBuf],
     payload_out: Option<&Path>,
     force: bool,
     key_source: &ExtractKeySource,
@@ -1455,7 +1564,9 @@ fn run_extract(
     #[cfg(not(feature = "pqc"))]
     let _ = key_source;
 
-    drop(load_container(input)?);
+    for input in inputs {
+        drop(load_container(input)?);
+    }
 
     if let Some(path) = payload_out {
         if !force {
@@ -1479,9 +1590,15 @@ fn run_extract(
     let outcome = match key_source {
         ExtractKeySource::Password => {
             let password = read_password()?;
-            EmbedPipeline::default_secure().extract(input, password)
+            EmbedPipeline::default_secure().extract_set(inputs, password)
         }
         ExtractKeySource::Identity(path, wants_label) => {
+            // The asymmetric mode reads one container, as it writes one; a set
+            // of them is refused rather than silently read from the first.
+            let Some(input) = inputs.first().filter(|_| inputs.len() == 1) else {
+                return Err(EXTRACT_RECIPIENT_SET_UNSUPPORTED.to_string());
+            };
+
             let identity = read_identity(path)?;
             let label = read_location_label(*wants_label)?;
             EmbedPipeline::default_secure().extract_with_identity(
@@ -1494,7 +1611,7 @@ fn run_extract(
     #[cfg(not(feature = "pqc"))]
     let outcome = {
         let password = read_password()?;
-        EmbedPipeline::default_secure().extract(input, password)
+        EmbedPipeline::default_secure().extract_set(inputs, password)
     };
 
     // Both modes collapse to the same sentence, and the asymmetric mode does
@@ -2456,8 +2573,8 @@ mod tests {
                     force,
                     ..
                 }
-                    if input == Path::new("cover.png")
-                        && output == Path::new("stego.png")
+                    if input == [PathBuf::from("cover.png")]
+                        && output == [PathBuf::from("stego.png")]
                         && payload.as_deref() == Some(Path::new("secret.zip"))
                         && !force
             ),
@@ -2560,6 +2677,18 @@ mod tests {
     /// test is.
     struct Rendered<'cli>(&'cli Cli);
 
+    /// A list of paths as one comparable string.
+    ///
+    /// `embed` and `extract` take their images as repeated flags now, so the
+    /// rendering above has a list where it used to have one path.
+    fn rendered_paths(paths: &[PathBuf]) -> String {
+        paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<String>>()
+            .join(",")
+    }
+
     impl std::fmt::Debug for Rendered<'_> {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match &self.0.command {
@@ -2588,8 +2717,8 @@ mod tests {
                     write!(
                         formatter,
                         "embed {} {} {payload:?} force={force}{asymmetric}",
-                        input.display(),
-                        output.display()
+                        rendered_paths(input),
+                        rendered_paths(output)
                     )
                 }
                 Command::Generate {
@@ -2644,13 +2773,111 @@ mod tests {
                     write!(
                         formatter,
                         "extract {} {payload_out:?} force={force}{identity}",
-                        input.display()
+                        rendered_paths(input)
                     )
                 }
                 Command::Completions { shell } => write!(formatter, "completions {shell}"),
                 Command::Man => write!(formatter, "man"),
             }
         }
+    }
+
+    /// A repeated --input and --output parse into the set they describe.
+    ///
+    /// The whole surface of splitting a message: no new subcommand, no flag
+    /// saying how many pieces, just the pair of flags the user already knows,
+    /// given more than once.
+    #[test]
+    fn a_repeated_input_and_output_parse_into_a_set() {
+        let cli = Cli::try_parse_from([
+            "stenoxide",
+            "embed",
+            "--input",
+            "a.png",
+            "--output",
+            "a-out.png",
+            "--input",
+            "b.png",
+            "--output",
+            "b-out.png",
+        ])
+        .expect("a set must parse");
+
+        assert!(
+            matches!(
+                cli.command,
+                Command::Embed { input, output, .. }
+                    if input == [PathBuf::from("a.png"), PathBuf::from("b.png")]
+                        && output == [PathBuf::from("a-out.png"), PathBuf::from("b-out.png")]
+            ),
+            "the two lists must keep the order they were given in"
+        );
+
+        let cli = Cli::try_parse_from([
+            "stenoxide",
+            "extract",
+            "-i",
+            "one.png",
+            "-i",
+            "two.png",
+            "-i",
+            "three.png",
+        ])
+        .expect("a set must parse on extraction too");
+
+        assert!(
+            matches!(
+                cli.command,
+                Command::Extract { input, .. } if input.len() == 3
+            ),
+            "extraction must accept as many images as it is given"
+        );
+    }
+
+    /// Lists of different lengths are refused, with both counts.
+    ///
+    /// There is no rule that pairs three containers with two destinations, and
+    /// inventing one would write a file the user never named.
+    #[test]
+    fn a_set_whose_lists_do_not_line_up_is_refused() {
+        let message = mismatched_set_message(3, 2);
+
+        assert!(message.contains('3'), "got: {message}");
+        assert!(message.contains('2'), "got: {message}");
+        assert!(message.contains("--input"), "got: {message}");
+        assert!(message.contains("--output"), "got: {message}");
+    }
+
+    /// A destination named twice is refused before anything is written.
+    ///
+    /// The second write would overwrite the first, leaving the set one fragment
+    /// short with nothing to say so: the message would simply never come back.
+    #[test]
+    fn a_destination_named_twice_is_refused() {
+        let repeated = vec![
+            PathBuf::from("out.png"),
+            PathBuf::from("other.png"),
+            PathBuf::from("out.png"),
+        ];
+
+        let message =
+            refuse_repeated_outputs(&repeated).expect_err("a repeated destination must be refused");
+        assert!(message.contains("out.png"), "got: {message}");
+        assert!(message.contains("more than once"), "got: {message}");
+
+        let distinct = vec![PathBuf::from("a.png"), PathBuf::from("b.png")];
+        assert!(refuse_repeated_outputs(&distinct).is_ok());
+    }
+
+    /// The notice printed after a split says the two things it has to.
+    ///
+    /// That every file is needed, which is the property a user cannot discover
+    /// on their own until it is too late; and that sending several photographs
+    /// at once is itself a pattern, which the program cannot fix for them.
+    #[test]
+    fn the_split_notice_states_what_the_user_has_to_know() {
+        assert!(SPLIT_NOTICE.contains("needed"), "got: {SPLIT_NOTICE}");
+        assert!(SPLIT_NOTICE.contains("pattern"), "got: {SPLIT_NOTICE}");
     }
 
     /// `-h` is `--help` in every subcommand, and nothing else ever takes it.

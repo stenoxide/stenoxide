@@ -289,13 +289,51 @@ so `--payload` names a file of any kind and reads it instead of standard input:
 stenoxide embed --input photo.png --output stego.png --payload secret.zip
 ```
 
-Capacity is what stops this from being as useful as it sounds. A 3000x3000
-container carries about 22 KB once encrypted, so a text file, a key, a small
-document or a short archive fit comfortably; a photograph, an installer or
-anything already compressed does not. Text shrinks a great deal before it is
-measured and binary data usually does not, which is why the refusal quotes the
-size of the *compressed* payload rather than the size of your file. Ask
-`stenoxide scan` what a container can carry before choosing one.
+Capacity is the limit to keep in mind. A 3000x3000 container carries about 22 KB
+once encrypted, so a text file, a key, a small document or a short archive fit
+comfortably; a photograph, an installer or anything already compressed does not.
+Text shrinks a great deal before it is measured and binary data usually does
+not, which is why the refusal quotes the size of the *compressed* payload rather
+than the size of your file. Ask `stenoxide scan` what a container can carry
+before choosing one — or split the message across several photographs, as below.
+
+#### Splitting a message across several photographs
+
+Repeat `--input` with a matching `--output` each time, and the capacity of the
+set is the sum of its members rather than the largest of them:
+
+```sh
+stenoxide embed --input a.png --output a-out.png \
+                --input b.png --output b-out.png \
+                --input c.png --output c-out.png --payload document.pdf
+```
+
+The message is compressed once, whole, and the compressed bytes are shared out
+in proportion to what each photograph can carry. Each share is then hidden
+exactly as a message of its own would be, under a key derived from its own
+container, so a stego image belonging to a set is indistinguishable from one
+carrying an unsplit message.
+
+**Every image is required.** This splits a message; it does not duplicate it.
+Lose one of the files and the message is gone — there is no threshold, no spare
+piece and no partial recovery. Reading it back needs all of them, in any order:
+
+```sh
+stenoxide extract --input a-out.png --input c-out.png --input b-out.png
+```
+
+Nothing is encoded in the file names, deliberately: a folder of `share1.png`,
+`share2.png` announces to anyone looking that a message was split, into how many
+pieces and in what order. Name the files whatever you like; each one carries its
+own place inside its ciphertext.
+
+Two photographs that look alike enough to derive the same key are refused before
+the passphrase is asked for, and there is no flag to proceed anyway. Two frames
+of one burst are the ordinary way to hit this; `stenoxide scan` warns about the
+same pairs. Replace one of them with a different photograph.
+
+One `--input` behaves exactly as it always has, byte for byte, and a stego image
+made before this existed still reads.
 
 When `--payload` is given, standard input is not read at all, and a path that
 does not exist, names a folder, or is empty is refused before the passphrase is
@@ -364,7 +402,15 @@ and fails identically on both.
 ```sh
 stenoxide extract --input stego.png
 stenoxide extract --input stego.png --payload-out secret.zip
+stenoxide extract --input a-out.png --input b-out.png --payload-out document.pdf
 ```
+
+The third form reassembles a message that was split across several photographs.
+The order the images are given in does not matter, and all of them are needed;
+a set with a piece missing fails with the same sentence every other failure
+produces, because saying how many pieces there are and which one is absent would
+answer a question about the set that nobody holding an intercepted image is
+entitled to have answered.
 
 Without `--payload-out`, extraction writes the recovered message to standard
 output as raw bytes. With it, the payload goes to the file instead, nothing is

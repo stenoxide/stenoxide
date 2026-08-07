@@ -437,6 +437,42 @@ most often defeated by accident.
   their index and their backup. Choosing a name that says nothing is a
   protection you have because the tool does not take it away.
 
+## Splitting a message across several photographs
+
+Repeating `--input` spreads one message over several containers, so its capacity
+becomes the sum of the photographs rather than the largest of them. It changes
+your exposure in two directions at once, and both are worth stating plainly.
+
+**What it improves.** No single image holds the message. An adversary who
+intercepts one of them has a fragment of ciphertext that authenticates under no
+key they can reach and reveals nothing about the rest — not the message, not its
+length, not how many other pieces exist. What was previously one file to seize
+is now several, and taking all of them is a different problem from taking one.
+
+**What it costs, and this is the part people do not think about.** Three
+photographs sent to one person on one day are a pattern. The cover story that
+carried a single picture comfortably has to carry a burst of them, and the
+behavioural anomaly the transport section warns about is exactly what a set
+produces. Nothing inside the files gives the split away — each one is
+indistinguishable from a container carrying an unsplit message, and nothing is
+encoded in the file names — but the *shape of the traffic* is outside what the
+program can do anything about. Spread the images across time, or across
+channels, or accept that the pattern is visible and decide whether it is
+explainable.
+
+**Every piece is required.** This is fragmentation, not redundancy: lose one
+file and the message is gone for good. There is no threshold, no spare and no
+partial recovery. If the images travel by a route that sometimes loses things,
+that risk is now multiplied by the number of pieces.
+
+**Two photographs that look alike are refused, and you should not try to get
+around it.** The key is derived from what the image looks like, so two frames of
+one burst can produce the same key and the same nonce. Two fragments of one
+message under an identical keystream is the worst case there is, and the program
+refuses the set before asking for your passphrase rather than letting you cause
+it. Replace one of the photographs; `stenoxide scan` names the pairs it would
+refuse.
+
 ## What this system cannot protect against
 
 Explicitly outside the scope of stenoxide. None of these is a defect; each is a

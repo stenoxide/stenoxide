@@ -459,6 +459,15 @@ enum Command {
         /// standard input is not read at all and any redirection is ignored.
         #[arg(long, short = 'p', value_name = "PATH")]
         payload: Option<PathBuf>,
+        /// How many of the images are needed to read the message back. Without
+        /// it every image is needed and the capacity of the set is the sum of
+        /// them. With it any N of them suffice and the rest may be lost — but
+        /// every image then carries the WHOLE message, so the limit becomes the
+        /// smallest image rather than the total. Must be at least 2.
+        // No short form: -t is not spoken for, but the flag changes what the
+        // whole command does and is better spelled out at a glance.
+        #[arg(long, value_name = "N")]
+        threshold: Option<usize>,
         /// EXPERIMENTAL. Public key file of the recipient, from stenoxide
         /// keygen. When given, no password is asked for: the message key is
         /// encapsulated to this key and travels inside the container, which
@@ -665,6 +674,7 @@ fn main() -> ExitCode {
             input,
             output,
             payload,
+            threshold,
             #[cfg(feature = "pqc")]
             recipient,
             #[cfg(feature = "pqc")]
@@ -678,7 +688,14 @@ fn main() -> ExitCode {
             };
             #[cfg(not(feature = "pqc"))]
             let source = EmbedKeySource::Password;
-            run_embed(input, output, payload.as_deref(), *force, &source)
+            run_embed(
+                input,
+                output,
+                payload.as_deref(),
+                *threshold,
+                *force,
+                &source,
+            )
         }
         Command::Generate {
             output,
@@ -1120,6 +1137,7 @@ fn run_embed(
     inputs: &[PathBuf],
     outputs: &[PathBuf],
     payload: Option<&Path>,
+    threshold: Option<usize>,
     force: bool,
     key_source: &EmbedKeySource,
 ) -> Result<(), String> {
@@ -1128,6 +1146,16 @@ fn run_embed(
     // destinations, and guessing one would write a file the user did not name.
     if inputs.len() != outputs.len() {
         return Err(mismatched_set_message(inputs.len(), outputs.len()));
+    }
+
+    // Judged before a file is opened and long before a passphrase is asked for.
+    // The arithmetic of a threshold is the opposite of what most people expect,
+    // so a request that is not a threshold at all is answered by explaining what
+    // one is rather than by a range.
+    if let Some(threshold) = threshold {
+        if let Some(message) = refuse_impossible_threshold(threshold, inputs.len()) {
+            return Err(message);
+        }
     }
 
     // Before anything is asked of the user: every container that will be
@@ -1202,7 +1230,11 @@ fn run_embed(
                 .zip(outputs.iter().map(PathBuf::as_path))
                 .collect();
 
-            EmbedPipeline::default_secure().embed_set(&set, plaintext, password)
+            match threshold {
+                Some(threshold) => EmbedPipeline::default_secure()
+                    .embed_threshold(&set, threshold, plaintext, password),
+                None => EmbedPipeline::default_secure().embed_set(&set, plaintext, password),
+            }
         }
         #[cfg(feature = "pqc")]
         EmbedSecret::Recipient(label) => {
@@ -1241,10 +1273,65 @@ fn run_embed(
     }
 
     if reports.len() > 1 {
-        println!("\n{SPLIT_NOTICE}");
+        println!(
+            "\n{}",
+            match threshold {
+                Some(threshold) => threshold_notice(threshold, reports.len()),
+                None => SPLIT_NOTICE.to_owned(),
+            }
+        );
     }
 
     Ok(())
+}
+
+/// Refuses a threshold that is not one, in the words of what a threshold is.
+///
+/// Returns `None` when the parameters are usable. The message explains the rule
+/// rather than quoting a range, because a user who asked for one of two hundred
+/// containers has misunderstood the flag rather than mistyped a number.
+fn refuse_impossible_threshold(threshold: usize, containers: usize) -> Option<String> {
+    if threshold < 2 {
+        return Some(format!(
+            "Error: --threshold {threshold} is not a threshold.\n       \
+             With 1, every image would carry a complete copy of the message, which \
+             gives\n       \
+             an adversary that many chances at the same secret. Use at least 2."
+        ));
+    }
+
+    if threshold > containers {
+        return Some(format!(
+            "Error: --threshold {threshold} was asked for and {containers} image(s) were \
+             given.\n       \
+             A message cannot need more images than there are to read it back."
+        ));
+    }
+
+    if containers > 255 {
+        return Some(format!(
+            "Error: {containers} images were given; a message can be shared across at most \
+             255."
+        ));
+    }
+
+    None
+}
+
+/// What a user is told after a threshold split.
+///
+/// The counterpart of [`SPLIT_NOTICE`], and it has to say the opposite thing:
+/// there the message is gone if a file is lost, here that is precisely what was
+/// paid for.
+fn threshold_notice(threshold: usize, total: usize) -> String {
+    format!(
+        "Any {threshold} of these {total} images recover the message; up to {} may be lost.\n\
+         Each of them carries a share of the whole message, so the set holds no more than \
+         one\n\
+         image would. Fewer than {threshold} recover nothing at all, whoever holds them.\n\
+         Nothing about the split is written in the file names: name them however you like.",
+        total - threshold
+    )
 }
 
 /// What a user is told when the two lists of a set do not line up.
@@ -2712,6 +2799,7 @@ mod tests {
                     input,
                     output,
                     payload,
+                    threshold,
                     #[cfg(feature = "pqc")]
                     recipient,
                     #[cfg(feature = "pqc")]
@@ -2727,7 +2815,8 @@ mod tests {
                     let asymmetric = String::new();
                     write!(
                         formatter,
-                        "embed {} {} {payload:?} force={force}{asymmetric}",
+                        "embed {} {} {payload:?} threshold={threshold:?} \
+                         force={force}{asymmetric}",
                         rendered_paths(input),
                         rendered_paths(output)
                     )

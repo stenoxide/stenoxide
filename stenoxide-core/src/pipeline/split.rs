@@ -78,7 +78,10 @@ use zeroize::Zeroizing;
 pub(crate) const FRAGMENT_FORMAT_VERSION: u8 = 1;
 
 /// Bytes of the set identifier carried by every fragment.
-const SET_ID_BYTES: usize = 16;
+///
+/// Readable inside the crate rather than private to this module: the threshold
+/// scheme reuses this header rather than defining a parallel one of its own.
+pub(crate) const SET_ID_BYTES: usize = 16;
 
 /// Bytes of header prefixed to every fragment before it is encrypted.
 ///
@@ -133,6 +136,11 @@ pub(crate) enum SplitError {
     IncompleteSet,
     /// More pieces were asked for than the header can count, or none at all.
     UnsupportedCount,
+    /// The system generator could not be read, so no share was produced.
+    ///
+    /// Only the threshold scheme raises this: fragmentation cuts a message
+    /// deterministically and needs no randomness of its own.
+    Entropy(String),
 }
 
 /// The identifier of the message `compressed` belongs to.
@@ -140,7 +148,7 @@ pub(crate) enum SplitError {
 /// Derived from the content so that every fragment agrees on it without any of
 /// them being told: the sender computes it once, and each fragment carries the
 /// answer rather than the question.
-fn set_identifier(compressed: &[u8]) -> [u8; SET_ID_BYTES] {
+pub(crate) fn set_identifier(compressed: &[u8]) -> [u8; SET_ID_BYTES] {
     let mut hasher = Sha3_256::new();
     hasher.update(SET_ID_DOMAIN);
     hasher.update(compressed);

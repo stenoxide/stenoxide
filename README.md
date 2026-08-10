@@ -333,6 +333,47 @@ the passphrase is asked for, and there is no flag to proceed anyway. Two frames
 of one burst are the ordinary way to hit this; `stenoxide scan` warns about the
 same pairs. Replace one of them with a different photograph.
 
+#### Needing only some of the photographs
+
+`--threshold N` changes what the set is. Any `N` of the images then recover the
+message and the rest may be lost:
+
+```sh
+stenoxide embed --input a.png --output a-out.png \
+                --input b.png --output b-out.png \
+                --input c.png --output c-out.png \
+                --threshold 2 --payload notes.txt
+```
+
+**This does not multiply capacity — it spends it.** Without the flag the set
+holds the sum of its images and every one of them is needed. With it every image
+carries a share of the *whole* message, so the limit becomes the **smallest**
+image rather than the total: sharing 6 KB across three photographs costs 6 KB in
+each of them, and the set holds no more than one image would.
+
+| | `--input` repeated | with `--threshold N` |
+|---|---|---|
+| capacity of the set | the sum of the images | that of the smallest image |
+| images needed | all of them | any `N` |
+| images that may be lost | none | the rest |
+
+What it buys is the other half of that trade: an intercepted image says nothing
+whatever about the message — not even to somebody who has the password — until
+`N` of them are in hand, and a photograph can be lost without losing the message.
+
+A payload that would have fitted across the same images when split is refused
+here, and the refusal quotes both figures so the difference is visible rather
+than mysterious. Reading it back needs no flag at all: `extract` works out which
+kind of split it was given.
+
+```sh
+stenoxide extract --input c-out.png --input a-out.png
+```
+
+Fewer than `N` images fail with the same sentence every other failure produces.
+It never says how many are missing: that would tell whoever intercepted one how
+many they are looking for.
+
 One `--input` behaves exactly as it always has, byte for byte, and a stego image
 made before this existed still reads.
 

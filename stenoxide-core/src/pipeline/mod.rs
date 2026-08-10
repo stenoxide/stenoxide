@@ -41,6 +41,10 @@ pub(crate) mod frame;
 // it needs to know a payload was ever cut up.
 pub(crate) mod split;
 
+// The threshold format, which trades capacity for the tolerance of a lost
+// container. Private for the same reason the fragment format is.
+pub(crate) mod threshold;
+
 #[cfg(feature = "pqc")]
 pub mod embed_for_recipient;
 
@@ -498,6 +502,171 @@ where
         Ok(reports)
     }
 
+    /// Embeds one message into `containers` so that any `threshold` of them
+    /// recover it.
+    ///
+    /// # What this costs, and what it buys
+    ///
+    /// [`EmbedPipeline::embed_set`] multiplies capacity and requires every
+    /// container. This does neither: every container receives a share of the
+    /// **whole** message, so the capacity of the set is that of its *smallest*
+    /// member rather than the sum of all of them — splitting six kilobytes
+    /// across three photographs costs six kilobytes in each of them.
+    ///
+    /// In exchange, `n - threshold` of the containers may be lost without losing
+    /// the message, and an intercepted container says nothing about it at all —
+    /// not even to somebody holding the password — until `threshold` of them are
+    /// in hand. See [`crate::pipeline::threshold`] for the scheme.
+    ///
+    /// Each share then takes the ordinary path into its own container: its own
+    /// perceptual salt, its own key, its own nonce, its own permutation. A stego
+    /// image belonging to a threshold set is indistinguishable from one carrying
+    /// an unsplit message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PipelineError::MalformedThreshold`] when the parameters are not
+    /// a threshold, [`PipelineError::ThresholdPayloadTooLarge`] when the message
+    /// does not fit in the most cramped container of the set,
+    /// [`PipelineError::SharedSalt`] when two containers derive one salt — for
+    /// the reason given on [`EmbedPipeline::embed_set`] — and whatever the
+    /// per-container chain refused.
+    pub fn embed_threshold(
+        &self,
+        containers: &[(impl AsRef<Path>, impl AsRef<Path>)],
+        threshold: usize,
+        plaintext: Zeroizing<Vec<u8>>,
+        password: Zeroizing<Vec<u8>>,
+    ) -> Result<Vec<EmbedReport>, PipelineError> {
+        let total = containers.len();
+
+        // Judged before a single file is opened: the parameters are a typo or
+        // they are not, and reading four photographs to say so would be work
+        // done for nothing.
+        if total == 0
+            || total > threshold::MAX_SHARES
+            || threshold < threshold::MIN_THRESHOLD
+            || threshold > total
+        {
+            return Err(PipelineError::MalformedThreshold { threshold, total });
+        }
+
+        // Step 1 — every container is measured before anything is asked of the
+        // message, exactly as `embed_set` does it and for the same reason.
+        let mut allowances = Vec::with_capacity(total);
+        let mut salts = Vec::with_capacity(total);
+
+        for (input, _) in containers {
+            let image = load_and_validate(input.as_ref())?;
+            let salt = compute_stable_phash(&image)?;
+
+            let cost_map = self.cost.compute(&image)?;
+            let capacity = compute_capacity(&cost_map, EmbeddingMode::Symmetric);
+            drop(cost_map);
+
+            allowances.push(
+                capacity
+                    .available_bytes()
+                    .saturating_sub(frame::FRAME_OVERHEAD_BYTES)
+                    .saturating_sub(threshold::SHARE_HEADER_BYTES),
+            );
+            salts.push(salt);
+        }
+
+        // Step 2 — the shared-salt gate. Two containers of one threshold set
+        // that derive one key would encrypt two shares of one message under an
+        // identical keystream, which is the same self-inflicted nonce reuse the
+        // fragmented path refuses.
+        if let Some((first, second)) = first_shared_salt(&salts) {
+            return Err(PipelineError::SharedSalt { first, second });
+        }
+        drop(salts);
+
+        let compressed = compress(plaintext.as_slice())?;
+        drop(plaintext);
+
+        // Step 3 — the limit is the smallest container, not the sum. The
+        // refusal quotes both figures because the difference between them is
+        // the thing a user does not expect.
+        let smallest = allowances.iter().copied().min().unwrap_or(0);
+        if compressed.len() > smallest {
+            return Err(PipelineError::ThresholdPayloadTooLarge {
+                payload: compressed.len(),
+                available: smallest,
+                deficit: compressed.len() - smallest,
+                fragmented: allowances.iter().sum(),
+            });
+        }
+
+        let shares = threshold::split_payload_threshold(
+            &compressed,
+            threshold,
+            total,
+            &mut threshold::SystemCoefficients,
+        )
+        .map_err(|_| PipelineError::MalformedThreshold { threshold, total })?;
+        drop(compressed);
+
+        let mut reports = Vec::with_capacity(total);
+        for ((input, output), share) in containers.iter().zip(shares) {
+            reports.push(self.embed(
+                input.as_ref(),
+                share,
+                password.clone(),
+                output.as_ref(),
+            )?);
+        }
+        drop(password);
+
+        Ok(reports)
+    }
+
+    /// Recovers a message from any `threshold` of the containers it was shared
+    /// across.
+    ///
+    /// The order the paths arrive in does not matter, and more of them than the
+    /// threshold is as good as exactly the threshold.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AEADError::AuthenticationFailed`], wrapped in a
+    /// [`PipelineError`], for every recoverable failure — a wrong password, a
+    /// container carrying nothing, too few shares, a share belonging to another
+    /// message. They are one answer on purpose: saying that two more shares
+    /// were needed would tell whoever intercepted one how many they are looking
+    /// for.
+    pub fn extract_threshold(
+        &self,
+        stego_paths: &[impl AsRef<Path>],
+        password: Zeroizing<Vec<u8>>,
+    ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
+        let rejected = || {
+            PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed))
+        };
+
+        if stego_paths.is_empty() {
+            return Err(rejected());
+        }
+
+        let mut shares = Vec::with_capacity(stego_paths.len());
+        let mut payload_bytes = 0usize;
+
+        for path in stego_paths {
+            let (share, report) = self.extract(path.as_ref(), password.clone())?;
+            payload_bytes += report.payload_bytes;
+            shares.push(share);
+        }
+        drop(password);
+
+        let compressed = threshold::reconstruct_payload(&shares).map_err(|_| rejected())?;
+        drop(shares);
+
+        let plaintext = decompress(compressed.as_slice()).map_err(|_| rejected())?;
+        drop(compressed);
+
+        Ok((plaintext, ExtractReport { payload_bytes }))
+    }
+
     /// Recovers a message split across `stego_paths`.
     ///
     /// The order the paths arrive in does not matter: every fragment carries
@@ -548,7 +717,16 @@ where
         // The set is judged as a whole, and every way it can fail to be one
         // collapses into the single sentence. How many pieces are missing, and
         // which, is precisely what must not be said.
-        let compressed = split::reassemble_payload(&fragments).map_err(|_| rejected())?;
+        //
+        // Which of the two splits this is need not be asked of the user: the
+        // version tag at the head of every piece answers it, and a set of one
+        // kind is refused by the reader of the other. Trying both here is what
+        // keeps `extract` a command that takes stego images and nothing else —
+        // and a flag naming the scheme would be a fact about the message that
+        // the person holding the files should not have to know.
+        let compressed = split::reassemble_payload(&fragments)
+            .or_else(|_| threshold::reconstruct_payload(&fragments))
+            .map_err(|_| rejected())?;
         drop(fragments);
 
         let plaintext = decompress(compressed.as_slice()).map_err(|_| rejected())?;

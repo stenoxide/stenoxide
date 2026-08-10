@@ -847,7 +847,11 @@ mod tests {
             *buckets.entry(salt).or_default() += 1;
         }
 
-        assert_eq!(buckets.len(), 2, "the variant must join the image it came from");
+        assert_eq!(
+            buckets.len(),
+            2,
+            "the variant must join the image it came from"
+        );
         assert!(buckets.values().any(|&count| count == 2));
     }
 

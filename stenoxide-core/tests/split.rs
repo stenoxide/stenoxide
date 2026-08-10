@@ -169,7 +169,12 @@ fn a_payload_that_overflows_one_container_fits_across_three() {
     let payload = support::incompressible_payload(12_000);
 
     let alone = test_pipeline()
-        .embed(&covers[0], Zeroizing::new(payload.clone()), secret(PASSWORD), &outputs[0])
+        .embed(
+            &covers[0],
+            Zeroizing::new(payload.clone()),
+            secret(PASSWORD),
+            &outputs[0],
+        )
         .map(|_| ())
         .expect_err("the payload must not fit in a single container");
 
@@ -202,7 +207,11 @@ fn a_set_with_a_piece_missing_says_only_what_every_failure_says() {
     let set = pairs(&covers, &outputs);
 
     test_pipeline()
-        .embed_set(&set, secret(b"three pieces, and three are needed"), secret(PASSWORD))
+        .embed_set(
+            &set,
+            secret(b"three pieces, and three are needed"),
+            secret(PASSWORD),
+        )
         .expect("a set of three must embed");
 
     let incomplete: Vec<PathBuf> = outputs[..2].to_vec();
@@ -309,7 +318,11 @@ fn a_set_whose_containers_share_a_salt_is_refused() {
     ];
 
     let error = test_pipeline()
-        .embed_set(&set, secret(b"this must never be written"), secret(PASSWORD))
+        .embed_set(
+            &set,
+            secret(b"this must never be written"),
+            secret(PASSWORD),
+        )
         .map(|_| ())
         .expect_err("two containers with one salt must be refused");
 
@@ -363,7 +376,12 @@ fn a_set_of_one_is_the_path_that_already_existed() {
         .expect("a set of one must embed");
 
     test_pipeline()
-        .embed(&covers[0], secret(message), secret(PASSWORD), &through_single)
+        .embed(
+            &covers[0],
+            secret(message),
+            secret(PASSWORD),
+            &through_single,
+        )
         .expect("the single path must embed");
 
     let from_set = std::fs::read(&through_set).expect("the set output must be readable");

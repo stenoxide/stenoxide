@@ -609,12 +609,7 @@ where
 
         let mut reports = Vec::with_capacity(total);
         for ((input, output), share) in containers.iter().zip(shares) {
-            reports.push(self.embed(
-                input.as_ref(),
-                share,
-                password.clone(),
-                output.as_ref(),
-            )?);
+            reports.push(self.embed(input.as_ref(), share, password.clone(), output.as_ref())?);
         }
         drop(password);
 
@@ -640,9 +635,8 @@ where
         stego_paths: &[impl AsRef<Path>],
         password: Zeroizing<Vec<u8>>,
     ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
-        let rejected = || {
-            PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed))
-        };
+        let rejected =
+            || PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed));
 
         if stego_paths.is_empty() {
             return Err(rejected());
@@ -686,9 +680,8 @@ where
         stego_paths: &[impl AsRef<Path>],
         password: Zeroizing<Vec<u8>>,
     ) -> Result<(Zeroizing<Vec<u8>>, ExtractReport), PipelineError> {
-        let rejected = || {
-            PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed))
-        };
+        let rejected =
+            || PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed));
 
         if stego_paths.is_empty() {
             return Err(rejected());
@@ -940,9 +933,8 @@ where
         // Step 1 — the same gates a cover goes through, as everywhere else.
         let stego_image = load_and_validate(stego_path)?;
 
-        let rejected = || {
-            PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed))
-        };
+        let rejected =
+            || PipelineError::Crypto(CryptoError::AEADError(AEADError::AuthenticationFailed));
 
         // Step 2 — the encapsulation, read from the head of the carrier. No key
         // is needed to find it, which is the whole reason it is there; see the

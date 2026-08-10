@@ -60,12 +60,13 @@ use std::path::{Path, PathBuf};
 use image::{ImageFormat, RgbImage};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
-use stenoxide_core::crypto::aead::{compress_and_encrypt, decrypt_and_decompress,
-                                   XChaCha20Poly1305Cipher};
-use stenoxide_core::crypto::expand::expand_master_key;
-use stenoxide_core::crypto::kdf::{Argon2Kdf, KeyDeriver};
 use stenoxide_core::cost::hill::HillCostProvider;
 use stenoxide_core::cost::CostProvider;
+use stenoxide_core::crypto::aead::{
+    compress_and_encrypt, decrypt_and_decompress, XChaCha20Poly1305Cipher,
+};
+use stenoxide_core::crypto::expand::expand_master_key;
+use stenoxide_core::crypto::kdf::{Argon2Kdf, KeyDeriver};
 use stenoxide_core::image_io::phash::{compute_stable_phash, PHashSalt};
 use stenoxide_core::image_io::validate::load_and_validate;
 use stenoxide_core::test_support::incompressible_payload;
@@ -89,7 +90,10 @@ fn main() {
     // Incompressible, and large enough to fill a serious share of the
     // container: a short message would leave 99.99% of the samples drawn
     // freely and make any indistinguishability test trivially easy to pass.
-    let payload_bytes: usize = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(1_000_000);
+    let payload_bytes: usize = args
+        .get(3)
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(1_000_000);
     let message = incompressible_payload(payload_bytes);
     let password = b"prototype-password-not-a-real-secret".to_vec();
 
@@ -105,7 +109,10 @@ fn main() {
         if loaded {
             let recovered = generate_and_verify(&path, seed, &message, &password);
             assert_eq!(recovered, message, "round trip must recover the message");
-            println!("image_{index:02}.png  payload {} B  round trip OK", message.len());
+            println!(
+                "image_{index:02}.png  payload {} B  round trip OK",
+                message.len()
+            );
         } else {
             generate_blank(&path, seed);
             println!("image_{index:02}.png  no payload");
@@ -323,7 +330,9 @@ struct Noise {
 
 impl Noise {
     fn new(seed: u64) -> Self {
-        Self { seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1 }
+        Self {
+            seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        }
     }
 
     fn hash(&self, x: i32, y: i32, channel: i32) -> u64 {

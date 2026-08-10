@@ -28,11 +28,14 @@ chacha20.workspace = true
 zeroize.workspace = true
 rayon.workspace = true
 rand.workspace = true
-# The `zeroize` feature is not a new dependency: it makes `DecapsulationKey`
-# wipe its own material on drop, using the `zeroize` crate this manifest
-# already lists. Without it a private key would be the one piece of key
-# material in this workspace that outlives its owner.
+# The `zeroize` feature makes the decapsulation key wipe its own material on
+# drop, using the `zeroize` crate this manifest already lists. Without it a
+# private key would be the one piece of key material in this workspace that
+# outlives its owner. The 768 parameter set is the lattice half of the X-Wing
+# hybrid; `x25519-dalek` is its curve half. Both are used only under `pqc`.
 ml-kem = { workspace = true, optional = true, features = ["zeroize"] }
+x25519-dalek = { workspace = true, optional = true }
+shake = { workspace = true, optional = true }
 
 [build-dependencies]
 cc.workspace = true
@@ -79,7 +82,7 @@ required-features = ["test-utils"]
 [features]
 default = []
 # Post-quantum key encapsulation support.
-pqc = ["dep:ml-kem"]
+pqc = ["dep:ml-kem", "dep:x25519-dalek", "dep:shake"]
 # DEPRECATED. The Syndrome-Trellis coder now lives in
 # `stego::stc::native`, in safe Rust, and the crate links nothing. Enabling this
 # still compiles libsdc++ through build.rs, but no code calls into it; the

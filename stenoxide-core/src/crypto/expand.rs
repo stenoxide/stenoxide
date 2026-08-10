@@ -307,6 +307,9 @@ mod tests {
         // domain-separated internally, since it ends in the same expansion.
         let again = expand_shared_secret(&SharedSecret::new(BYTES)).expect("expansion");
         assert_eq!(from_kem.enc_key(), again.enc_key());
-        assert_ne!(from_kem.enc_key().as_slice(), from_kem.stc_seed().as_slice());
+        assert_ne!(
+            from_kem.enc_key().as_slice(),
+            from_kem.stc_seed().as_slice()
+        );
     }
 }

@@ -10,9 +10,9 @@
 
 use std::path::{Path, PathBuf};
 
+use stenoxide_core::cost::hill::HillCostProvider;
 use stenoxide_core::crypto::aead::XChaCha20Poly1305Cipher;
 use stenoxide_core::crypto::kdf::Argon2Kdf;
-use stenoxide_core::cost::hill::HillCostProvider;
 use stenoxide_core::pipeline::EmbedPipeline;
 use stenoxide_core::test_support::{incompressible_payload, write_stable_cover};
 use zeroize::Zeroizing;

@@ -16,6 +16,9 @@ categories = ["cryptography", "multimedia::images"]
 [dependencies]
 image.workspace = true
 png.workspace = true
+image-webp.workspace = true
+tiff.workspace = true
+flate2.workspace = true
 zstd.workspace = true
 argon2.workspace = true
 hkdf.workspace = true

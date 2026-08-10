@@ -1563,8 +1563,10 @@ dependencies = [
  "cc",
  "chacha20",
  "chacha20poly1305",
+ "flate2",
  "hkdf",
  "image",
+ "image-webp",
  "ml-kem",
  "png",
  "rand 0.10.2",
@@ -1573,6 +1575,7 @@ dependencies = [
  "static_assertions",
  "stenoxide-core",
  "tempfile",
+ "tiff",
  "zeroize",
  "zstd",
 ]

@@ -81,6 +81,58 @@ pub enum PipelineError {
     Crypto(CryptoError),
     /// The stego image could not be written to disk.
     Output(OutputError),
+    /// Two containers of one set derive the same perceptual salt.
+    ///
+    /// Only ever reported when a payload is being split across several
+    /// containers, and only before the password has been used for anything. Two
+    /// images that hash alike produce one key and one nonce under one password,
+    /// so putting two fragments of a single message in them would encrypt both
+    /// under an identical keystream. The fields are positions into the set the
+    /// caller passed in, so a front-end can name the two files without this
+    /// layer knowing what a file name is.
+    SharedSalt {
+        /// Position of the first of the two containers.
+        first: usize,
+        /// Position of the second.
+        second: usize,
+    },
+    /// The set of containers cannot carry a split payload at all.
+    ///
+    /// Empty, or larger than the fragment header can count. Distinct from
+    /// [`PipelineError::Sizer`], which is a set of usable containers with too
+    /// little room between them.
+    MalformedSet,
+    /// The parameters asked for are not a threshold.
+    ///
+    /// A threshold below two — which is not a threshold but `n` copies of the
+    /// message — one above the number of containers, or a count of containers
+    /// outside what the share header can express.
+    MalformedThreshold {
+        /// How many containers were needed to recover the message.
+        threshold: usize,
+        /// How many containers were given.
+        total: usize,
+    },
+    /// The message does not fit in a threshold split of these containers.
+    ///
+    /// Distinct from [`PipelineError::Sizer`] because the arithmetic is
+    /// different and the difference is exactly what a user does not expect: a
+    /// threshold puts a share of the **whole** message in every container, so
+    /// the capacity of the set is that of its *smallest* member rather than the
+    /// sum of all of them. A payload that would have fitted when fragmented can
+    /// therefore be refused here, and the message says so rather than leaving
+    /// the user to wonder where their capacity went.
+    ThresholdPayloadTooLarge {
+        /// Bytes the compressed payload occupies.
+        payload: usize,
+        /// Bytes the most cramped container of the set can carry.
+        available: usize,
+        /// How much the payload has to shrink by.
+        deficit: usize,
+        /// Bytes the same containers would carry if the payload were fragmented
+        /// across them instead.
+        fragmented: usize,
+    },
 }
 
 impl fmt::Display for PipelineError {
@@ -102,6 +154,36 @@ impl fmt::Display for PipelineError {
             PipelineError::Stc(err) => write!(f, "{err}"),
             PipelineError::Crypto(err) => write!(f, "{err}"),
             PipelineError::Output(err) => write!(f, "{err}"),
+            PipelineError::SharedSalt { .. } => write!(
+                f,
+                "two of these images look alike enough to derive the same key, so one message \
+                 must not be split between them; replace one of them with a different photograph"
+            ),
+            PipelineError::MalformedSet => write!(
+                f,
+                "a message can be split across between one and 255 containers"
+            ),
+            PipelineError::MalformedThreshold { threshold, total } => write!(
+                f,
+                "a threshold of {threshold} out of {total} is not a threshold: it must be at \
+                 least 2 — with 1 every container would hold a complete copy of the message — \
+                 and at most the number of containers, of which there may be up to 255"
+            ),
+            PipelineError::ThresholdPayloadTooLarge {
+                payload,
+                available,
+                deficit,
+                fragmented,
+            } => write!(
+                f,
+                "the message is {payload} bytes compressed and the most cramped of these \
+                 containers holds {available}; it must shrink by {deficit} bytes.\nA threshold \
+                 split does not add up the containers: every one of them carries a share of the \
+                 whole message, so the limit is the smallest container rather than the sum. The \
+                 same containers would carry {fragmented} bytes if the message were split \
+                 across them instead — but then every one of them would be needed to read it \
+                 back"
+            ),
         }
     }
 }
@@ -118,6 +200,12 @@ impl std::error::Error for PipelineError {
             PipelineError::Stc(err) => Some(err),
             PipelineError::Crypto(err) => Some(err),
             PipelineError::Output(err) => Some(err),
+            // All of these are conditions of this layer itself rather than a
+            // failure reported from below, so there is nothing to chain to.
+            PipelineError::SharedSalt { .. }
+            | PipelineError::MalformedSet
+            | PipelineError::MalformedThreshold { .. }
+            | PipelineError::ThresholdPayloadTooLarge { .. } => None,
         }
     }
 }

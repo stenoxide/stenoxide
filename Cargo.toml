@@ -26,13 +26,16 @@ homepage = "https://github.com/stenoxide/stenoxide"
 # no use to anyone consuming the library.
 exclude = ["tests/*", "scripts/*", "examples/*"]
 
-# Coverage runs the test profile with instrumentation, and instrumentation is
-# per-codegen-unit: with the default parallel split a line can be attributed to
-# whichever unit inlined it, which shows up as a coverage figure that moves
+# Coverage runs the release profile with instrumentation, and instrumentation
+# is per-codegen-unit: with the default parallel split a line can be attributed
+# to whichever unit inlined it, which shows up as a coverage figure that moves
 # between machines. One unit is slower to build and reports the same numbers
-# everywhere, which is what a merge gate needs.
+# everywhere, which is what a merge gate needs. It inherits `release` rather
+# than `test` because the gate reruns the whole integration suite, and in a
+# debug build that execution was the most expensive step in the release flow
+# by an order of magnitude; see ci.yml.
 [profile.coverage]
-inherits = "test"
+inherits = "release"
 codegen-units = 1
 
 [workspace.dependencies]
@@ -43,6 +46,21 @@ image = "0.25"
 # through the one-shot encoder above, which is what makes the file layout ours
 # to choose.
 png = "0.18"
+# Already in the tree as a transitive dependency of `image`, which is where the
+# lock file pins it. Promoting it to a direct dependency adds nothing to what is
+# compiled; it enables lossless WebP container encoding.
+image-webp = "0.2"
+# Also already in the tree behind `image`; it lets the loader read the
+# compression tag of a TIFF, which is how a lossy TIFF is told from a lossless
+# one.
+tiff = "0.11"
+# Already in the tree as well: `png` compresses through it, so the lock file
+# pins it either way and promoting it adds nothing to what is compiled. It is
+# taken with its default backend, which is the one `png` was already using, so
+# nothing else in the process compresses differently for its being named here.
+# What it buys is the inflater that reads the scanline filters of a container
+# back out, which is the only part of a deflate stream worth imitating.
+flate2 = "1.1"
 zstd = "0.13"
 argon2 = "0.5"
 hkdf = "0.13"

@@ -5,8 +5,8 @@
 //! consumes the previous state by value:
 //!
 //! ```text
-//! RawBytes --validate_magic_bytes--> VerifiedPngFile
-//!          --decode_png-------------> DecodedPng
+//! RawBytes --validate_magic_bytes--> VerifiedContainerFile
+//!          --decode_image----------> DecodedImage
 //!          --validate_no_jpeg_artifacts--> ImageBuffer
 //! ```
 //!
@@ -19,9 +19,11 @@ use std::fmt;
 use std::io::Cursor;
 use std::path::Path;
 
-use image::{codecs::png::PngDecoder, ColorType, DynamicImage, ImageDecoder};
+use image::{
+    codecs::png::PngDecoder, codecs::tiff::TiffDecoder, ColorType, DynamicImage, ImageDecoder,
+};
 
-use crate::image_io::buffer::{ColorSpace, ImageBuffer};
+use crate::image_io::buffer::{ColorSpace, ContainerFormat, ImageBuffer};
 use crate::image_io::envelope::PngEnvelope;
 use crate::image_io::jpeg_detect;
 
@@ -82,6 +84,12 @@ const IHDR_CHUNK_LENGTH: u32 = 13;
 /// The eight-byte PNG signature.
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+/// Little-endian TIFF magic number prefix.
+const TIFF_LE_MAGIC: [u8; 4] = [0x49, 0x49, 0x2A, 0x00];
+
+/// Big-endian TIFF magic number prefix.
+const TIFF_BE_MAGIC: [u8; 4] = [0x4D, 0x4D, 0x00, 0x2A];
+
 /// Every way the validation pipeline can reject a candidate container image.
 #[derive(Debug)]
 pub enum ValidationError {
@@ -89,11 +97,15 @@ pub enum ValidationError {
     IoError(std::io::Error),
     /// The file is a JPEG. Lossy containers destroy embedded payloads.
     JpegDetected,
-    /// The file is a WebP. Lossy containers destroy embedded payloads.
+    /// The file is a WebP using lossy compression.
+    LossyWebpDetected,
+    /// The file is a WebP image. Legacy variant kept for backwards compatibility.
     WebpDetected,
-    /// The file is not a PNG, and not a format we can name specifically.
+    /// The file is a TIFF using lossy compression.
+    LossyTiffDetected,
+    /// The file is not a supported format (PNG, lossless TIFF, lossless WebP).
     NotPng,
-    /// The PNG decodes to a pixel layout the embedder cannot use.
+    /// The image decodes to a pixel layout the embedder cannot use.
     UnsupportedColorSpace {
         /// Debug representation of the layout reported by the decoder.
         found: String,
@@ -139,16 +151,27 @@ impl fmt::Display for ValidationError {
             ValidationError::JpegDetected => {
                 write!(
                     f,
-                    "the file is a JPEG; only lossless PNG containers are supported"
+                    "the file is a JPEG; only lossless PNG, TIFF, or WebP containers are supported"
                 )
             }
-            ValidationError::WebpDetected => {
+            ValidationError::LossyWebpDetected | ValidationError::WebpDetected => {
                 write!(
                     f,
-                    "the file is a WebP; only lossless PNG containers are supported"
+                    "the file is a lossy WebP image; only lossless WebP containers are supported"
                 )
             }
-            ValidationError::NotPng => write!(f, "the file is not a PNG image"),
+            ValidationError::LossyTiffDetected => {
+                write!(
+                    f,
+                    "the file is a lossy TIFF image; only lossless TIFF containers are supported"
+                )
+            }
+            ValidationError::NotPng => {
+                write!(
+                    f,
+                    "the file is not a supported lossless image (PNG, TIFF, or WebP)"
+                )
+            }
             ValidationError::UnsupportedColorSpace { found } => {
                 write!(f, "unsupported pixel layout: {found}")
             }
@@ -199,24 +222,24 @@ impl From<std::io::Error> for ValidationError {
 /// State 1 — bytes read from disk, of unknown format.
 struct RawBytes(Vec<u8>);
 
-/// State 2 — bytes whose magic number identifies them as a PNG file.
-struct VerifiedPngFile(Vec<u8>);
+/// State 2 — bytes whose magic number identifies them as a supported container file.
+struct VerifiedContainerFile {
+    bytes: Vec<u8>,
+    format: ContainerFormat,
+}
 
 /// State 3 — decoded samples with a layout the embedder understands.
-struct DecodedPng {
+struct DecodedImage {
     pixels: Vec<u8>,
     width: u32,
     height: u32,
     color_space: ColorSpace,
+    format: ContainerFormat,
     envelope: PngEnvelope,
 }
 
 /// Transition 1 — identifies the container format from its magic number.
-///
-/// JPEG and WebP get dedicated errors because they are the two formats a user
-/// is most likely to hand over by mistake, and a precise message saves them a
-/// round of guessing.
-fn validate_magic_bytes(raw: RawBytes) -> Result<VerifiedPngFile, ValidationError> {
+fn validate_magic_bytes(raw: RawBytes) -> Result<VerifiedContainerFile, ValidationError> {
     let bytes = raw.0;
 
     if bytes.len() < MIN_HEADER_LEN {
@@ -228,14 +251,27 @@ fn validate_magic_bytes(raw: RawBytes) -> Result<VerifiedPngFile, ValidationErro
     }
 
     if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        return Err(ValidationError::WebpDetected);
+        return Ok(VerifiedContainerFile {
+            bytes,
+            format: ContainerFormat::Webp,
+        });
     }
 
-    if bytes[0..8] != PNG_MAGIC {
-        return Err(ValidationError::NotPng);
+    if bytes.len() >= 4 && (bytes[0..4] == TIFF_LE_MAGIC || bytes[0..4] == TIFF_BE_MAGIC) {
+        return Ok(VerifiedContainerFile {
+            bytes,
+            format: ContainerFormat::Tiff,
+        });
     }
 
-    Ok(VerifiedPngFile(bytes))
+    if bytes[0..8] == PNG_MAGIC {
+        return Ok(VerifiedContainerFile {
+            bytes,
+            format: ContainerFormat::Png,
+        });
+    }
+
+    Err(ValidationError::NotPng)
 }
 
 /// Geometry of a candidate container, read from its header alone.
@@ -307,8 +343,8 @@ fn check_dimensions(geometry: ImageGeometry) -> Result<ImageGeometry, Validation
 /// # Errors
 ///
 /// Returns [`ValidationError::IoError`] if the file cannot be read,
-/// [`ValidationError::JpegDetected`], [`ValidationError::WebpDetected`] or
-/// [`ValidationError::NotPng`] if it is not a PNG, and
+/// [`ValidationError::JpegDetected`] or [`ValidationError::NotPng`] if it is
+/// not a supported container format, and
 /// [`ValidationError::ImageTooSmall`] or [`ValidationError::ImageTooLarge`] if
 /// its geometry is outside the accepted range.
 pub fn probe_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
@@ -317,8 +353,6 @@ pub fn probe_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
     let mut file = std::fs::File::open(path)?;
     let mut header = [0u8; PNG_HEADER_LEN];
 
-    // A short read is not an error here: a file of twenty bytes is simply not a
-    // PNG, and `validate_magic_bytes` is what says so.
     let mut filled = 0usize;
     loop {
         match file.read(&mut header[filled..]) {
@@ -333,10 +367,22 @@ pub fn probe_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
         }
     }
 
-    // The format gate runs on the same bytes and the same rules as the full
-    // path, so a file the probe calls a JPEG is one the loader would too.
-    validate_magic_bytes(RawBytes(header[..filled].to_vec()))?;
+    let verified = validate_magic_bytes(RawBytes(header[..filled].to_vec()))?;
 
+    // A PNG gives up its geometry in thirty-three bytes. A TIFF or a WebP does
+    // not: their geometry lives behind a pointer or inside a chunk, so the
+    // probe has to parse their headers, which costs reading the file. Both
+    // formats are rare next to a PNG and both are read whole by the loader
+    // anyway, so the full read is where the real work was going.
+    match verified.format {
+        ContainerFormat::Png => probe_png_geometry(&header, filled),
+        ContainerFormat::Webp => probe_webp_geometry(path),
+        ContainerFormat::Tiff => probe_tiff_geometry(path),
+    }
+}
+
+/// The geometry of a PNG from its first thirty-three bytes.
+fn probe_png_geometry(header: &[u8; PNG_HEADER_LEN], filled: usize) -> Result<ImageGeometry, ValidationError> {
     if filled < PNG_HEADER_LEN {
         return Err(ValidationError::NotPng);
     }
@@ -369,20 +415,67 @@ pub fn probe_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
     check_dimensions(ImageGeometry { width, height })
 }
 
-/// Transition 2 — decodes the PNG and normalises its samples.
+/// Whether a TIFF's declared compression is lossy.
 ///
-/// Dimensions and colour type are read from the decoder header before the
-/// pixel data is expanded, so an image of the wrong size or with an unusable
-/// layout is rejected without paying for a full decode.
-///
-/// The envelope is read off the same bytes on the way past, because this is the
-/// last state that still holds the file rather than the picture. It is not a
-/// gate and cannot become one: [`PngEnvelope::read`] has no failure to report,
-/// so an image that decodes is accepted whatever its wrapper looked like.
-fn decode_png(file: VerifiedPngFile) -> Result<DecodedPng, ValidationError> {
-    let envelope = PngEnvelope::read(&file.0);
+/// The tag is optional: a TIFF without it is uncompressed, and therefore
+/// lossless. The code is read raw rather than through the `CompressionMethod`
+/// enum, because only two of the values are lossy and the enum is not
+/// exhaustive — a value the library does not name would otherwise be refused
+/// for no good reason.
+fn tiff_is_lossy(bytes: &[u8]) -> bool {
+    let mut decoder = match tiff::decoder::Decoder::new(Cursor::new(bytes)) {
+        Ok(decoder) => decoder,
+        Err(_) => return false,
+    };
 
-    let decoder = PngDecoder::new(Cursor::new(file.0))
+    match decoder.get_tag(tiff::tags::Tag::Compression) {
+        // 6 is old-style JPEG, 7 is modern ("extended") JPEG.
+        Ok(tiff::decoder::ifd::Value::Short(code)) => matches!(code, 6 | 7),
+        _ => false,
+    }
+}
+
+fn probe_tiff_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
+    let bytes = std::fs::read(path)?;
+
+    if tiff_is_lossy(&bytes) {
+        return Err(ValidationError::LossyTiffDetected);
+    }
+
+    let decoder = TiffDecoder::new(Cursor::new(&bytes))
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    let (width, height) = decoder.dimensions();
+    check_dimensions(ImageGeometry { width, height })
+}
+
+fn probe_webp_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
+    let bytes = std::fs::read(path)?;
+
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(&bytes))
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    if decoder.is_lossy() {
+        return Err(ValidationError::LossyWebpDetected);
+    }
+
+    let (width, height) = decoder.dimensions();
+    check_dimensions(ImageGeometry { width, height })
+}
+
+/// Transition 2 — decodes the image and normalises its samples.
+fn decode_image(file: VerifiedContainerFile) -> Result<DecodedImage, ValidationError> {
+    match file.format {
+        ContainerFormat::Png => decode_png(file.bytes),
+        ContainerFormat::Tiff => decode_tiff(file.bytes),
+        ContainerFormat::Webp => decode_webp(file.bytes),
+    }
+}
+
+fn decode_png(bytes: Vec<u8>) -> Result<DecodedImage, ValidationError> {
+    let envelope = PngEnvelope::read(&bytes);
+
+    let decoder = PngDecoder::new(Cursor::new(bytes))
         .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
 
     let (width, height) = decoder.dimensions();
@@ -404,16 +497,10 @@ fn decode_png(file: VerifiedPngFile) -> Result<DecodedPng, ValidationError> {
     let decoded = DynamicImage::from_decoder(decoder)
         .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
 
-    // The decoder is asked for the exact layout its header advertised, so none
-    // of these conversions resamples anything.
     let pixels = match color_space {
         ColorSpace::Rgb8 => decoded.into_rgb8().into_raw(),
         ColorSpace::Rgba8 => decoded.into_rgba8().into_raw(),
         ColorSpace::Luma8 => decoded.into_luma8().into_raw(),
-        // `image` hands 16-bit samples over as native-endian `u16`. Storing
-        // them as explicit little-endian pairs keeps the buffer layout, and
-        // therefore every offset computed by the embedder, identical on
-        // big-endian hosts.
         ColorSpace::Rgb16 => decoded
             .into_rgb16()
             .into_raw()
@@ -422,36 +509,117 @@ fn decode_png(file: VerifiedPngFile) -> Result<DecodedPng, ValidationError> {
             .collect(),
     };
 
-    Ok(DecodedPng {
+    Ok(DecodedImage {
         pixels,
         width,
         height,
         color_space,
+        format: ContainerFormat::Png,
         envelope,
     })
 }
 
-/// Transition 3 — the final gate, rejecting laundered JPEG content.
-///
-/// A PNG that was produced by re-encoding a JPEG carries blocking artifacts
-/// whose statistics are a well-known steganalysis lead, so such images must
-/// never be used as containers.
-fn validate_no_jpeg_artifacts(decoded: DecodedPng) -> Result<ImageBuffer, ValidationError> {
-    let DecodedPng {
+fn decode_tiff(bytes: Vec<u8>) -> Result<DecodedImage, ValidationError> {
+    if tiff_is_lossy(&bytes) {
+        return Err(ValidationError::LossyTiffDetected);
+    }
+
+    let decoder = TiffDecoder::new(Cursor::new(&bytes))
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    let (width, height) = decoder.dimensions();
+    check_dimensions(ImageGeometry { width, height })?;
+
+    let color_type = decoder.color_type();
+    let color_space = match color_type {
+        ColorType::Rgb8 => ColorSpace::Rgb8,
+        ColorType::Rgb16 => ColorSpace::Rgb16,
+        ColorType::Rgba8 => ColorSpace::Rgba8,
+        ColorType::L8 => ColorSpace::Luma8,
+        other => {
+            return Err(ValidationError::UnsupportedColorSpace {
+                found: format!("{other:?}"),
+            });
+        }
+    };
+
+    let decoded = DynamicImage::from_decoder(decoder)
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    let pixels = match color_space {
+        ColorSpace::Rgb8 => decoded.into_rgb8().into_raw(),
+        ColorSpace::Rgba8 => decoded.into_rgba8().into_raw(),
+        ColorSpace::Luma8 => decoded.into_luma8().into_raw(),
+        ColorSpace::Rgb16 => decoded
+            .into_rgb16()
+            .into_raw()
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect(),
+    };
+
+    Ok(DecodedImage {
         pixels,
         width,
         height,
         color_space,
+        format: ContainerFormat::Tiff,
+        envelope: PngEnvelope::synthesised(),
+    })
+}
+
+fn decode_webp(bytes: Vec<u8>) -> Result<DecodedImage, ValidationError> {
+    let mut webp_decoder = image_webp::WebPDecoder::new(Cursor::new(&bytes))
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    if webp_decoder.is_lossy() {
+        return Err(ValidationError::LossyWebpDetected);
+    }
+
+    let (width, height) = webp_decoder.dimensions();
+    check_dimensions(ImageGeometry { width, height })?;
+
+    let has_alpha = webp_decoder.has_alpha();
+    let color_space = if has_alpha {
+        ColorSpace::Rgba8
+    } else {
+        ColorSpace::Rgb8
+    };
+
+    let mut pixels = vec![0u8; (width as usize) * (height as usize) * color_space.bytes_per_pixel()];
+    webp_decoder
+        .read_image(&mut pixels)
+        .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
+
+    Ok(DecodedImage {
+        pixels,
+        width,
+        height,
+        color_space,
+        format: ContainerFormat::Webp,
+        envelope: PngEnvelope::synthesised(),
+    })
+}
+
+/// Transition 3 — the final gate, rejecting laundered JPEG content.
+fn validate_no_jpeg_artifacts(decoded: DecodedImage) -> Result<ImageBuffer, ValidationError> {
+    let DecodedImage {
+        pixels,
+        width,
+        height,
+        color_space,
+        format,
         envelope,
     } = decoded;
 
     match jpeg_detect::detect_jpeg_artifacts(&pixels, width, height, color_space) {
         Some(ratio) => Err(ValidationError::JpegArtifactsDetected { ratio }),
-        None => Ok(ImageBuffer::with_envelope(
+        None => Ok(ImageBuffer::with_envelope_and_format(
             pixels,
             width,
             height,
             color_space,
+            format,
             envelope,
         )),
     }
@@ -468,16 +636,11 @@ fn validate_no_jpeg_artifacts(decoded: DecodedPng) -> Result<ImageBuffer, Valida
 /// decodes to an unsupported pixel layout, is smaller than 2000x2000, or shows
 /// traces of previous JPEG compression.
 pub fn load_and_validate(path: &Path) -> Result<ImageBuffer, ValidationError> {
-    // The header first, on its own. Reading the file to decide whether it was
-    // worth reading is the wrong order twice over: it is wasted work for a file
-    // that was never the right size, and for one that is far too large it means
-    // allocating gigabytes for an image that is about to be refused for being
-    // that large. Twenty-four bytes answer both questions.
     probe_geometry(path)?;
 
     let raw = RawBytes(std::fs::read(path)?);
     let verified = validate_magic_bytes(raw)?;
-    let decoded = decode_png(verified)?;
+    let decoded = decode_image(verified)?;
     validate_no_jpeg_artifacts(decoded)
 }
 
@@ -491,11 +654,10 @@ mod tests {
 
     use super::*;
 
-    use image::{GrayAlphaImage, GrayImage, ImageFormat, Rgb, RgbImage, RgbaImage};
+    use image::{GrayAlphaImage, GrayImage, ImageEncoder, ImageFormat, Rgb, RgbImage, RgbaImage};
     use tempfile::NamedTempFile;
 
     use crate::image_io::buffer::CoverSource;
-
     /// Side length of the throwaway containers built below.
     ///
     /// Exactly the minimum the size gate accepts, so a layout test never fails
@@ -552,7 +714,7 @@ mod tests {
         assert!(matches!(error, ValidationError::NotPng), "got: {error:?}");
     }
 
-    /// The three formats the first gate names, and the one it accepts.
+    /// The four formats the first gate names, and the ones it accepts.
     #[test]
     fn the_magic_number_decides_the_format() {
         let jpeg = validate_magic_bytes(header(&[0xFF, 0xD8, 0xFF]))
@@ -566,13 +728,9 @@ mod tests {
         let mut webp = b"RIFF".to_vec();
         webp.extend_from_slice(&[0, 0, 0, 0]);
         webp.extend_from_slice(b"WEBP");
-        let webp = validate_magic_bytes(RawBytes(webp))
+        validate_magic_bytes(RawBytes(webp))
             .map(|_| ())
-            .expect_err("a webp must be named as such");
-        assert!(
-            matches!(webp, ValidationError::WebpDetected),
-            "got: {webp:?}"
-        );
+            .expect("a webp is accepted at the magic gate; lossiness is decided later");
 
         let unknown = validate_magic_bytes(header(b"GIF89a"))
             .map(|_| ())
@@ -583,6 +741,165 @@ mod tests {
         );
 
         assert!(validate_magic_bytes(header(&PNG_MAGIC)).is_ok());
+
+        // TIFF, in both endiannesses.
+        let mut tiff_le = vec![0x49, 0x49, 0x2A, 0x00];
+        tiff_le.extend_from_slice(&[0; 16]);
+        assert!(matches!(
+            validate_magic_bytes(RawBytes(tiff_le))
+                .map(|f| f.format),
+            Ok(ContainerFormat::Tiff)
+        ));
+
+        let mut tiff_be = vec![0x4D, 0x4D, 0x00, 0x2A];
+        tiff_be.extend_from_slice(&[0; 16]);
+        assert!(matches!(
+            validate_magic_bytes(RawBytes(tiff_be))
+                .map(|f| f.format),
+            Ok(ContainerFormat::Tiff)
+        ));
+    }
+
+    /// A lossless WebP is a valid container, and stays a WebP all the way out.
+    #[test]
+    fn a_lossless_webp_is_accepted_and_remembered() {
+        let file = NamedTempFile::new().expect("temporary webp file");
+        let pixels: Vec<u8> = RgbImage::from_pixel(SIDE, SIDE, Rgb([90, 110, 130])).into_raw();
+
+        {
+            let sink = std::fs::File::create(file.path()).expect("webp file is creatable");
+            let writer = std::io::BufWriter::new(sink);
+            let encoder = image_webp::WebPEncoder::new(writer);
+            encoder
+                .encode(&pixels, SIDE, SIDE, image_webp::ColorType::Rgb8)
+                .expect("a flat webp must be writable");
+        }
+
+        let image = match load_and_validate(file.path()) {
+            Ok(image) => image,
+            Err(error) => panic!("a flat lossless webp must load: {error}"),
+        };
+
+        assert_eq!(image.format(), ContainerFormat::Webp);
+        assert_eq!(image.color_space(), ColorSpace::Rgb8);
+        assert_eq!(image.pixels(), pixels);
+        match probe_geometry(file.path()) {
+            Ok(geometry) => {
+                assert_eq!(geometry.width, SIDE);
+                assert_eq!(geometry.height, SIDE);
+            }
+            Err(error) => panic!("a lossless webp must probe: {error}"),
+        }
+    }
+
+    /// A lossy WebP is refused by name, by the probe and by the loader alike.
+    #[test]
+    fn a_lossy_webp_is_refused() {
+        // The smallest VP8 frame that parses: the chunk header, a keyframe
+        // frame tag, the start code, and a declared size. The decoder never
+        // reads the compressed data to call it lossy.
+        let mut webp = Vec::new();
+        webp.extend_from_slice(b"RIFF");
+        webp.extend_from_slice(&0u32.to_le_bytes());
+        webp.extend_from_slice(b"WEBP");
+        webp.extend_from_slice(b"VP8 ");
+        webp.extend_from_slice(&10u32.to_le_bytes());
+        webp.extend_from_slice(&[0x00, 0x00, 0x00]); // keyframe, version 0
+        webp.extend_from_slice(&[0x9D, 0x01, 0x2A]); // start code
+        webp.extend_from_slice(&(SIDE as u16).to_le_bytes());
+        webp.extend_from_slice(&(SIDE as u16).to_le_bytes());
+
+        let file = NamedTempFile::new().expect("temporary webp file");
+        std::fs::write(file.path(), &webp).expect("a lossy webp must be writable");
+
+        assert!(matches!(
+            probe_geometry(file.path()),
+            Err(ValidationError::LossyWebpDetected)
+        ));
+        assert!(matches!(
+            load_and_validate(file.path()),
+            Err(ValidationError::LossyWebpDetected)
+        ));
+    }
+
+    /// A lossless TIFF is a valid container, and stays a TIFF all the way out.
+    #[test]
+    fn a_lossless_tiff_is_accepted_and_remembered() {
+        let file = NamedTempFile::new().expect("temporary tiff file");
+        let pixels: Vec<u8> = RgbImage::from_pixel(SIDE, SIDE, Rgb([90, 110, 130])).into_raw();
+
+        {
+            let sink = std::fs::File::create(file.path()).expect("tiff file is creatable");
+            let mut writer = std::io::BufWriter::new(sink);
+            image::codecs::tiff::TiffEncoder::new(&mut writer)
+                .write_image(
+                    &pixels,
+                    SIDE,
+                    SIDE,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .expect("a flat tiff must be writable");
+        }
+
+        let image = match load_and_validate(file.path()) {
+            Ok(image) => image,
+            Err(error) => panic!("a flat lossless tiff must load: {error}"),
+        };
+
+        assert_eq!(image.format(), ContainerFormat::Tiff);
+        assert_eq!(image.color_space(), ColorSpace::Rgb8);
+        assert_eq!(image.pixels(), pixels);
+        match probe_geometry(file.path()) {
+            Ok(geometry) => {
+                assert_eq!(geometry.width, SIDE);
+                assert_eq!(geometry.height, SIDE);
+            }
+            Err(error) => panic!("a lossless tiff must probe: {error}"),
+        }
+    }
+
+    /// A TIFF whose pixels are JPEG is refused by name.
+    #[test]
+    fn a_lossy_tiff_is_refused() {
+        // A minimal but structurally complete little-endian TIFF declaring a
+        // JPEG compression. The decoder never touches the (absent) pixel data
+        // to read the tag.
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II");
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD offset
+        tiff.extend_from_slice(&8u16.to_le_bytes()); // eight entries
+        for (tag, value) in [
+            (256u16, 2000u16), // ImageWidth
+            (257, 2000),       // ImageLength
+            (258, 8),          // BitsPerSample
+            (262, 2),          // PhotometricInterpretation: RGB
+            (273, 0),          // StripOffsets
+            (278, 2000),       // RowsPerStrip
+            (279, 0),          // StripByteCounts
+            (259, 6),          // Compression: JPEG
+        ] {
+            tiff.extend_from_slice(&tag.to_le_bytes());
+            tiff.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+            tiff.extend_from_slice(&1u32.to_le_bytes()); // one value
+            tiff.extend_from_slice(&value.to_le_bytes());
+            tiff.extend_from_slice(&0u16.to_le_bytes()); // padding
+        }
+        tiff.extend_from_slice(&0u32.to_le_bytes()); // no next IFD
+
+        let file = NamedTempFile::new().expect("temporary tiff file");
+        std::fs::write(file.path(), &tiff).expect("a lossy tiff must be writable");
+
+        let probe_result = probe_geometry(file.path());
+        assert!(
+            matches!(probe_result, Err(ValidationError::LossyTiffDetected)),
+            "probe gave: {probe_result:?}"
+        );
+        let load_result = load_and_validate(file.path());
+        assert!(
+            matches!(load_result, Err(ValidationError::LossyTiffDetected)),
+            "loader gave: {load_result:?}"
+        );
     }
 
     /// A file that is not there is an I/O failure, and the cause is preserved.
@@ -619,8 +936,7 @@ mod tests {
 
     /// The probe applies the same format gate as the full path.
     #[test]
-    fn the_probe_refuses_what_the_loader_refuses() {
-        let scratch = NamedTempFile::new().expect("temporary file");
+    fn the_probe_refuses_what_the_loader_refuses() {        let scratch = NamedTempFile::new().expect("temporary file");
 
         std::fs::write(
             scratch.path(),
@@ -831,7 +1147,7 @@ mod tests {
         let messages = [
             ValidationError::IoError(std::io::Error::other("disk on fire")).to_string(),
             ValidationError::JpegDetected.to_string(),
-            ValidationError::WebpDetected.to_string(),
+            ValidationError::LossyWebpDetected.to_string(),
             ValidationError::NotPng.to_string(),
             ValidationError::UnsupportedColorSpace {
                 found: "Rgba16".to_owned(),

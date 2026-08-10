@@ -4,7 +4,8 @@ Adaptive LSB steganography with cryptographic-grade payload protection.
 
 ## What is stenoxide?
 
-`stenoxide` hides an encrypted message inside a lossless PNG image. The message
+`stenoxide` hides an encrypted message inside a lossless image — PNG, TIFF or
+lossless WebP. The message
 is compressed, encrypted and authenticated before a single pixel is touched, and
 the bits are then placed by a Syndrome-Trellis coder that is steered by a HILL
 adaptive cost map, so the changes land in the textured regions where a detector
@@ -87,6 +88,11 @@ residue is visible before you commit to it; but re-encoding is not this tool's
 purpose, and nothing it writes should be kept as a general-purpose copy of a
 photograph.
 
+`stenoxide scan` reports this per container: how many technical chunks it
+carries, how many metadata chunks will be dropped, and how its IDAT stream is
+cut. Two photos that are equally usable are not equally good containers, and
+that line is how you tell them apart before choosing one.
+
 ## Security model
 
 **What it protects.** The payload is encrypted and authenticated, so an attacker
@@ -113,6 +119,39 @@ original cover, and without the password.
 > for two different messages.** The key and the nonce are both derived from that
 > pair, so reusing it breaks the encryption outright. There is no warning and no
 > recovery.
+
+### The experimental public-key mode
+
+Compiled only with the `pqc` feature, and absent from every release binary. It
+lets a sender hide a message for the holder of a published key, with no password
+agreed beforehand, and it is a **weaker hiding place than the password mode**.
+
+The encapsulation that carries the message key has to be findable by a receiver
+who does not yet have that key. Its 1568 bytes are therefore ordered by a seed
+computed from the container and the recipient's public key, which is to say by
+something a holder of that public key can compute too. They are still placed
+where the cost map sends them, and their content is indistinguishable from
+noise, but their positions are not secret from such a holder. A detector aimed
+at twelve thousand known bits is far stronger than one spread over four
+megapixels, so against the adversary named above this mode may be the difference
+between undetectable and detected. It also carries 1568 bytes less than the same
+container carries under a password.
+
+The optional label, asked for at the terminal by `embed --label`, enters that
+seed and puts the region back out of reach of anybody who does not know it.
+**It is not a password.** It protects neither confidentiality nor authenticity,
+both of which rest entirely on the encapsulation; it decides only *where* those
+1568 bytes hide. It can be short and memorable, and if it leaks nothing is
+decrypted — only the location is learned, and only by somebody who already holds
+that image. The receiver passes `--label` to `extract` and types the same word.
+Whether a label was used at all is not observable: two stego images, one
+labelled and one not, are indistinguishable to anybody holding neither.
+
+**Which mode to use.** If you can agree a strong password over a channel you
+already trust, use the password mode: it is strictly the better hiding place and
+carries more. Use the public-key mode when no such channel exists and getting
+the message across at all is worth a container that a well-equipped laboratory
+has a better chance of flagging.
 
 ## Installation
 
@@ -251,13 +290,92 @@ so `--payload` names a file of any kind and reads it instead of standard input:
 stenoxide embed --input photo.png --output stego.png --payload secret.zip
 ```
 
-Capacity is what stops this from being as useful as it sounds. A 3000x3000
-container carries about 22 KB once encrypted, so a text file, a key, a small
-document or a short archive fit comfortably; a photograph, an installer or
-anything already compressed does not. Text shrinks a great deal before it is
-measured and binary data usually does not, which is why the refusal quotes the
-size of the *compressed* payload rather than the size of your file. Ask
-`stenoxide scan` what a container can carry before choosing one.
+Capacity is the limit to keep in mind. A 3000x3000 container carries about 22 KB
+once encrypted, so a text file, a key, a small document or a short archive fit
+comfortably; a photograph, an installer or anything already compressed does not.
+Text shrinks a great deal before it is measured and binary data usually does
+not, which is why the refusal quotes the size of the *compressed* payload rather
+than the size of your file. Ask `stenoxide scan` what a container can carry
+before choosing one — or split the message across several photographs, as below.
+
+#### Splitting a message across several photographs
+
+Repeat `--input` with a matching `--output` each time, and the capacity of the
+set is the sum of its members rather than the largest of them:
+
+```sh
+stenoxide embed --input a.png --output a-out.png \
+                --input b.png --output b-out.png \
+                --input c.png --output c-out.png --payload document.pdf
+```
+
+The message is compressed once, whole, and the compressed bytes are shared out
+in proportion to what each photograph can carry. Each share is then hidden
+exactly as a message of its own would be, under a key derived from its own
+container, so a stego image belonging to a set is indistinguishable from one
+carrying an unsplit message.
+
+**Every image is required.** This splits a message; it does not duplicate it.
+Lose one of the files and the message is gone — there is no threshold, no spare
+piece and no partial recovery. Reading it back needs all of them, in any order:
+
+```sh
+stenoxide extract --input a-out.png --input c-out.png --input b-out.png
+```
+
+Nothing is encoded in the file names, deliberately: a folder of `share1.png`,
+`share2.png` announces to anyone looking that a message was split, into how many
+pieces and in what order. Name the files whatever you like; each one carries its
+own place inside its ciphertext.
+
+Two photographs that look alike enough to derive the same key are refused before
+the passphrase is asked for, and there is no flag to proceed anyway. Two frames
+of one burst are the ordinary way to hit this; `stenoxide scan` warns about the
+same pairs. Replace one of them with a different photograph.
+
+#### Needing only some of the photographs
+
+`--threshold N` changes what the set is. Any `N` of the images then recover the
+message and the rest may be lost:
+
+```sh
+stenoxide embed --input a.png --output a-out.png \
+                --input b.png --output b-out.png \
+                --input c.png --output c-out.png \
+                --threshold 2 --payload notes.txt
+```
+
+**This does not multiply capacity — it spends it.** Without the flag the set
+holds the sum of its images and every one of them is needed. With it every image
+carries a share of the *whole* message, so the limit becomes the **smallest**
+image rather than the total: sharing 6 KB across three photographs costs 6 KB in
+each of them, and the set holds no more than one image would.
+
+| | `--input` repeated | with `--threshold N` |
+|---|---|---|
+| capacity of the set | the sum of the images | that of the smallest image |
+| images needed | all of them | any `N` |
+| images that may be lost | none | the rest |
+
+What it buys is the other half of that trade: an intercepted image says nothing
+whatever about the message — not even to somebody who has the password — until
+`N` of them are in hand, and a photograph can be lost without losing the message.
+
+A payload that would have fitted across the same images when split is refused
+here, and the refusal quotes both figures so the difference is visible rather
+than mysterious. Reading it back needs no flag at all: `extract` works out which
+kind of split it was given.
+
+```sh
+stenoxide extract --input c-out.png --input a-out.png
+```
+
+Fewer than `N` images fail with the same sentence every other failure produces.
+It never says how many are missing: that would tell whoever intercepted one how
+many they are looking for.
+
+One `--input` behaves exactly as it always has, byte for byte, and a stego image
+made before this existed still reads.
 
 When `--payload` is given, standard input is not read at all, and a path that
 does not exist, names a folder, or is empty is refused before the passphrase is
@@ -326,7 +444,15 @@ and fails identically on both.
 ```sh
 stenoxide extract --input stego.png
 stenoxide extract --input stego.png --payload-out secret.zip
+stenoxide extract --input a-out.png --input b-out.png --payload-out document.pdf
 ```
+
+The third form reassembles a message that was split across several photographs.
+The order the images are given in does not matter, and all of them are needed;
+a set with a piece missing fails with the same sentence every other failure
+produces, because saying how many pieces there are and which one is absent would
+answer a question about the set that nobody holding an intercepted image is
+entitled to have answered.
 
 Without `--payload-out`, extraction writes the recovered message to standard
 output as raw bytes. With it, the payload goes to the file instead, nothing is
@@ -353,8 +479,8 @@ preference:
 
 | Requirement | Why |
 |-------------|-----|
-| **PNG**, or any lossless format | The payload lives in the least significant bits of the samples. A lossy codec rewrites exactly those, so a container saved as JPEG or WebP is a destroyed payload rather than a weakened one. |
-| **Never JPEG-compressed**, even if it is a PNG now | Decoding a JPEG and re-saving it as PNG keeps the pixels the codec produced, 8x8 block grid included. A steganalyst already knows the statistics of that grid, so anything added on top of it stands out against a signal they can model. |
+| **Lossless**: PNG, TIFF or lossless WebP | The payload lives in the least significant bits of the samples. A lossy codec rewrites exactly those, so a container saved as JPEG is a destroyed payload rather than a weakened one. WebP and TIFF each have lossy variants that share the extension of their lossless ones, so both are inspected rather than trusted: a lossy WebP and a TIFF whose pixels are JPEG are refused by name, not with a generic "unsupported format". |
+| **Never JPEG-compressed**, whatever it is now | Decoding a JPEG and re-saving it losslessly keeps the pixels the codec produced, 8x8 block grid included. A steganalyst already knows the statistics of that grid, so anything added on top of it stands out against a signal they can model. The gate applies to all three formats: a lossless WebP made from a JPEG is refused exactly as its PNG equivalent is. |
 | **Between 2000x2000 and 128 megapixels** | The embedding rate is capped at 0.02 bits per pixel, and that cap is what keeps the changes invisible. Capacity is therefore a direct function of pixel count: four megapixels buy about 8 KB. Below the minimum there is no useful payload left to carry without raising the rate, and the rate is not negotiable. The upper bound is memory: the analysis costs about sixteen bytes per pixel at its peak, so a larger image is refused rather than left to exhaust the machine. |
 | **Natural texture**: foliage, fabric, stone, grass | A change can only hide where there is already detail to hide it in. Smooth regions — sky, walls, skin, plain backgrounds — offer nothing to hide behind, and an image that is smooth throughout also fails to hash reproducibly, which the key derivation depends on. |
 
@@ -362,6 +488,21 @@ One more condition the tool cannot check: **the container must not exist
 anywhere else.** An adversary who finds the original subtracts the two images
 and sees every changed pixel at once. See [OPSEC.md](OPSEC.md), which explains
 each of these in full.
+
+**Which of the three formats to use is a question about your cover story, not
+about capacity.** All three carry the same payload for the same pixel count, and
+none is technically better than the others. What differs is how ordinary the
+file looks where it claims to come from: hardly anybody photographs in PNG — it
+is a screenshot and export format — so a 4000x3000 PNG sitting in a phone's
+gallery is already slightly out of place. TIFF is what scanning and professional
+photography produce; lossless WebP is what the web produces. A container whose
+format fits its story is a better container, for the same reason a file whose
+chunks match its supposed exporter is.
+
+The stego image is always written in the format of the container it came from,
+and there is no flag to change that. Accepting a WebP and returning a PNG would
+change the extension and the signature of the file, which is a far coarser
+signal than any of the ones this tool works to remove.
 
 If nothing you own satisfies all of them, [Generate](#generate) is the way
 through, with the limitation described there.

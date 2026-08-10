@@ -383,7 +383,7 @@ fn two_generations_share_neither_their_samples_nor_their_keys() {
 #[test]
 fn a_recipient_container_round_trips() {
     let (plaintext, _report) = test_pipeline()
-        .extract_with_identity(recipient_container(), shared_identity())
+        .extract_with_identity(recipient_container(), shared_identity(), None)
         .expect("the right identity must recover the payload");
 
     assert_eq!(plaintext.as_slice(), MESSAGE);
@@ -440,7 +440,7 @@ fn a_wrong_identity_fails_identically_to_a_wrong_password() {
     let stranger = Identity::generate().expect("the system generator must be readable");
 
     let error = test_pipeline()
-        .extract_with_identity(recipient_container(), &stranger)
+        .extract_with_identity(recipient_container(), &stranger, None)
         .map(|_| ())
         .expect_err("a wrong identity must not recover the payload");
 
@@ -454,5 +454,109 @@ fn a_wrong_identity_fails_identically_to_a_wrong_password() {
             )
         ),
         "a wrong identity must fail as an authentication failure, got: {error:?}"
+    );
+}
+
+/// A message embedded for a recipient comes back to the holder of that key.
+///
+/// The round trip of the asymmetric embedding path, driven the way a caller
+/// drives it: a real cover, a published key, no password anywhere. It is the
+/// one test that proves the three-region layout is self-consistent, because
+/// only the extraction can tell whether the encapsulation was written where the
+/// receiver looks for it.
+#[cfg(feature = "pqc")]
+#[test]
+fn an_embedded_container_returns_to_its_recipient() {
+    support::ensure_fixtures();
+    let output = support::fixtures_dir().join("embedded_recipient.png");
+
+    let identity = shared_identity();
+    let report = EmbedPipeline::default_secure()
+        .embed_for_recipient(
+            &support::textured_cover(),
+            Zeroizing::new(MESSAGE.to_vec()),
+            &identity.recipient(),
+            None,
+            &output,
+        )
+        .expect("a payload within capacity must embed");
+    assert!(report.payload_bytes > 0, "something must have been written");
+
+    let (recovered, _) = EmbedPipeline::default_secure()
+        .extract_with_identity(&output, identity, None)
+        .expect("the holder of the key must recover the message");
+    assert_eq!(recovered.as_slice(), MESSAGE);
+}
+
+/// A label is required to read back what was written under it.
+///
+/// Both halves matter. That the same label recovers the message is what makes
+/// the option usable at all; that a container written under a label reads as
+/// empty without it is the whole point of having one, since the label's only
+/// job is to move the encapsulation somewhere an onlooker cannot compute.
+#[cfg(feature = "pqc")]
+#[test]
+fn a_label_is_needed_to_find_what_it_hid() {
+    support::ensure_fixtures();
+    let output = support::fixtures_dir().join("embedded_labelled.png");
+
+    let identity = shared_identity();
+    EmbedPipeline::default_secure()
+        .embed_for_recipient(
+            &support::textured_cover(),
+            Zeroizing::new(MESSAGE.to_vec()),
+            &identity.recipient(),
+            Some("garden gate"),
+            &output,
+        )
+        .expect("a payload within capacity must embed");
+
+    let (recovered, _) = EmbedPipeline::default_secure()
+        .extract_with_identity(&output, identity, Some("garden gate"))
+        .expect("the same label must recover the message");
+    assert_eq!(recovered.as_slice(), MESSAGE);
+
+    assert!(
+        EmbedPipeline::default_secure()
+            .extract_with_identity(&output, identity, None)
+            .is_err(),
+        "without the label the container must read as carrying nothing"
+    );
+    assert!(
+        EmbedPipeline::default_secure()
+            .extract_with_identity(&output, identity, Some("garden fence"))
+            .is_err(),
+        "a wrong label must fail exactly as a missing one does"
+    );
+}
+
+/// A stranger's key recovers nothing from an embedded container.
+///
+/// The counterpart, on the embedding path, of the generated-container test
+/// above: decapsulation is total, so a wrong identity produces keys rather than
+/// an error, and only the tag at the end decides.
+#[cfg(feature = "pqc")]
+#[test]
+fn an_embedded_container_refuses_a_stranger() {
+    support::ensure_fixtures();
+    let output = support::fixtures_dir().join("embedded_stranger.png");
+
+    let identity = shared_identity();
+    EmbedPipeline::default_secure()
+        .embed_for_recipient(
+            &support::textured_cover(),
+            Zeroizing::new(MESSAGE.to_vec()),
+            &identity.recipient(),
+            None,
+            &output,
+        )
+        .expect("a payload within capacity must embed");
+
+    let stranger = Identity::generate().expect("the system generator must be readable");
+    assert!(
+        EmbedPipeline::default_secure()
+            .extract_with_identity(&output, &stranger, None)
+            .is_err(),
+        "a key the message was not encapsulated to must recover nothing"
     );
 }

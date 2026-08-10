@@ -42,9 +42,12 @@ fn round_trip() -> Result<(), PipelineError> {
 }
 ```
 
-The container must be a PNG of at least 2000x2000 pixels with natural texture and
-no prior JPEG compression; the pipeline refuses anything else before it derives a
-key. Extraction needs no cost map and no stored position list: the salt, the
+The container must be a lossless image — PNG, TIFF or lossless WebP — of at least
+2000x2000 pixels, with natural texture and no prior JPEG compression; the
+pipeline refuses anything else before it derives a key, and the lossy variants of
+WebP and TIFF are named as such rather than reported as an unsupported format.
+The stego image is written in the format of the container it came from.
+Extraction needs no cost map and no stored position list: the salt, the
 permutation and the region layout are all recomputed from the image and the
 password.
 

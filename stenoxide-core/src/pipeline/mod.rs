@@ -346,7 +346,7 @@ where
         drop(permutation);
         drop(cover_symbols);
 
-        frame::write_png(&image_buffer, output_path)?;
+        frame::write_stego(&image_buffer, output_path)?;
 
         // Step 12 — the report is pure metadata. `image_buffer` is dropped as
         // this returns and is deliberately not wiped: its contents are the file

@@ -43,6 +43,14 @@ image = "0.25"
 # through the one-shot encoder above, which is what makes the file layout ours
 # to choose.
 png = "0.18"
+# Already in the tree as a transitive dependency of `image`, which is where the
+# lock file pins it. Promoting it to a direct dependency adds nothing to what is
+# compiled; it enables lossless WebP container encoding.
+image-webp = "0.2"
+# Also already in the tree behind `image`; it lets the loader read the
+# compression tag of a TIFF, which is how a lossy TIFF is told from a lossless
+# one.
+tiff = "0.11"
 # Already in the tree as well: `png` compresses through it, so the lock file
 # pins it either way and promoting it adds nothing to what is compiled. It is
 # taken with its default backend, which is the one `png` was already using, so

@@ -163,9 +163,17 @@ pub fn write_undersized_png(path: &Path) {
 /// The bytes after the twelve-byte header are never read: the format gate
 /// refuses the file before any of it reaches a decoder.
 pub fn write_webp_header(path: &Path) {
+    // A minimal lossy (VP8) WebP: the chunk header, a keyframe frame tag, the
+    // start code and a declared size. The loader names it lossy before ever
+    // touching the compressed pixels.
     let mut bytes = b"RIFF".to_vec();
-    bytes.extend_from_slice(&[0x20, 0, 0, 0]);
+    bytes.extend_from_slice(&[0x2C, 0, 0, 0]);
     bytes.extend_from_slice(b"WEBPVP8 ");
+    bytes.extend_from_slice(&[10, 0, 0, 0]);
+    bytes.extend_from_slice(&[0x00, 0x00, 0x00]);
+    bytes.extend_from_slice(&[0x9D, 0x01, 0x2A]);
+    bytes.extend_from_slice(&2000u16.to_le_bytes());
+    bytes.extend_from_slice(&2000u16.to_le_bytes());
 
     std::fs::write(path, bytes).expect("webp header should be writable");
 }

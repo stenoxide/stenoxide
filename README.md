@@ -4,7 +4,8 @@ Adaptive LSB steganography with cryptographic-grade payload protection.
 
 ## What is stenoxide?
 
-`stenoxide` hides an encrypted message inside a lossless PNG image. The message
+`stenoxide` hides an encrypted message inside a lossless image — PNG, TIFF or
+lossless WebP. The message
 is compressed, encrypted and authenticated before a single pixel is touched, and
 the bits are then placed by a Syndrome-Trellis coder that is steered by a HILL
 adaptive cost map, so the changes land in the textured regions where a detector
@@ -437,8 +438,8 @@ preference:
 
 | Requirement | Why |
 |-------------|-----|
-| **PNG**, or any lossless format | The payload lives in the least significant bits of the samples. A lossy codec rewrites exactly those, so a container saved as JPEG or WebP is a destroyed payload rather than a weakened one. |
-| **Never JPEG-compressed**, even if it is a PNG now | Decoding a JPEG and re-saving it as PNG keeps the pixels the codec produced, 8x8 block grid included. A steganalyst already knows the statistics of that grid, so anything added on top of it stands out against a signal they can model. |
+| **Lossless**: PNG, TIFF or lossless WebP | The payload lives in the least significant bits of the samples. A lossy codec rewrites exactly those, so a container saved as JPEG is a destroyed payload rather than a weakened one. WebP and TIFF each have lossy variants that share the extension of their lossless ones, so both are inspected rather than trusted: a lossy WebP and a TIFF whose pixels are JPEG are refused by name, not with a generic "unsupported format". |
+| **Never JPEG-compressed**, whatever it is now | Decoding a JPEG and re-saving it losslessly keeps the pixels the codec produced, 8x8 block grid included. A steganalyst already knows the statistics of that grid, so anything added on top of it stands out against a signal they can model. The gate applies to all three formats: a lossless WebP made from a JPEG is refused exactly as its PNG equivalent is. |
 | **Between 2000x2000 and 128 megapixels** | The embedding rate is capped at 0.02 bits per pixel, and that cap is what keeps the changes invisible. Capacity is therefore a direct function of pixel count: four megapixels buy about 8 KB. Below the minimum there is no useful payload left to carry without raising the rate, and the rate is not negotiable. The upper bound is memory: the analysis costs about sixteen bytes per pixel at its peak, so a larger image is refused rather than left to exhaust the machine. |
 | **Natural texture**: foliage, fabric, stone, grass | A change can only hide where there is already detail to hide it in. Smooth regions — sky, walls, skin, plain backgrounds — offer nothing to hide behind, and an image that is smooth throughout also fails to hash reproducibly, which the key derivation depends on. |
 
@@ -446,6 +447,21 @@ One more condition the tool cannot check: **the container must not exist
 anywhere else.** An adversary who finds the original subtracts the two images
 and sees every changed pixel at once. See [OPSEC.md](OPSEC.md), which explains
 each of these in full.
+
+**Which of the three formats to use is a question about your cover story, not
+about capacity.** All three carry the same payload for the same pixel count, and
+none is technically better than the others. What differs is how ordinary the
+file looks where it claims to come from: hardly anybody photographs in PNG — it
+is a screenshot and export format — so a 4000x3000 PNG sitting in a phone's
+gallery is already slightly out of place. TIFF is what scanning and professional
+photography produce; lossless WebP is what the web produces. A container whose
+format fits its story is a better container, for the same reason a file whose
+chunks match its supposed exporter is.
+
+The stego image is always written in the format of the container it came from,
+and there is no flag to change that. Accepting a WebP and returning a PNG would
+change the extension and the signature of the file, which is a far coarser
+signal than any of the ones this tool works to remove.
 
 If nothing you own satisfies all of them, [Generate](#generate) is the way
 through, with the limitation described there.

@@ -63,7 +63,7 @@ use std::path::Path;
 
 use png::{BitDepth, ColorType, DeflateCompression, Encoder, Filter};
 
-use crate::image_io::buffer::{ColorSpace, CoverSource, ImageBuffer};
+use crate::image_io::buffer::{ColorSpace, ContainerFormat, CoverSource, ImageBuffer};
 use crate::image_io::deflate::DeflateProfile;
 use crate::image_io::envelope;
 use crate::pipeline::error::OutputError;
@@ -437,11 +437,22 @@ fn compress_samples(image: &ImageBuffer, samples: &[u8]) -> Result<Vec<u8>, Outp
 /// the dimensions it reports, and [`OutputError::EncodingFailed`] if the encoder
 /// or the filesystem refuses the write.
 pub(crate) fn write_png(image: &ImageBuffer, path: &Path) -> Result<(), OutputError> {
+    write_stego(image, path)
+}
+
+/// Writes a container image to disk in its own native format (PNG, TIFF, or WebP).
+pub(crate) fn write_stego(image: &ImageBuffer, path: &Path) -> Result<(), OutputError> {
+    match image.format() {
+        ContainerFormat::Png => write_png_internal(image, path),
+        ContainerFormat::Tiff => write_tiff_internal(image, path),
+        ContainerFormat::Webp => write_webp_internal(image, path),
+    }
+}
+
+fn write_png_internal(image: &ImageBuffer, path: &Path) -> Result<(), OutputError> {
     let (width, height) = image.dimensions();
     let color_space = image.color_space();
 
-    // Judged before anything is created, so a buffer that cannot be encoded
-    // leaves no file behind for a caller to mistake for a container.
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(color_space.bytes_per_pixel()));
@@ -458,27 +469,85 @@ pub(crate) fn write_png(image: &ImageBuffer, path: &Path) -> Result<(), OutputEr
         .write_header()
         .map_err(encoding_failed)?;
 
-    // Ahead of the pixel data, which is where every chunk on the whitelist
-    // belongs and where the original carried them.
     for chunk in envelope.preserved_chunks() {
         writer
             .write_chunk(png::chunk::ChunkType(chunk.kind().type_code()), chunk.data())
             .map_err(encoding_failed)?;
     }
 
-    // The one place the layout of the file is decided. Every chunk is full
-    // except the last, which is the shape libpng produces and therefore the
-    // shape of most of the PNGs in existence.
     for piece in stream.chunks(envelope.idat_chunk_size()) {
         writer
             .write_chunk(png::chunk::IDAT, piece)
             .map_err(encoding_failed)?;
     }
 
-    // Writes `IEND` and flushes the buffered file. Dropping the writer would do
-    // the first and swallow the failure of the second, which on a full disk is
-    // the difference between an error and a truncated container.
     writer.finish().map_err(encoding_failed)
+}
+
+fn write_tiff_internal(image: &ImageBuffer, path: &Path) -> Result<(), OutputError> {
+    use image::{ExtendedColorType, ImageEncoder};
+
+    let (width, height) = image.dimensions();
+    let color_space = image.color_space();
+
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(color_space.bytes_per_pixel()));
+    if expected != Some(image.pixels().len()) {
+        return Err(OutputError::MalformedBuffer);
+    }
+
+    let file = File::create(path).map_err(encoding_failed)?;
+    let mut writer = BufWriter::new(file);
+
+    let extended_color = match color_space {
+        ColorSpace::Rgb8 => ExtendedColorType::Rgb8,
+        ColorSpace::Rgb16 => ExtendedColorType::Rgb16,
+        ColorSpace::Rgba8 => ExtendedColorType::Rgba8,
+        ColorSpace::Luma8 => ExtendedColorType::L8,
+    };
+
+    let encoder = image::codecs::tiff::TiffEncoder::new(&mut writer);
+
+    let samples = big_endian_samples(image);
+    encoder
+        .write_image(samples.as_ref(), width, height, extended_color)
+        .map_err(encoding_failed)?;
+
+    writer.flush().map_err(encoding_failed)
+}
+
+fn write_webp_internal(image: &ImageBuffer, path: &Path) -> Result<(), OutputError> {
+    let (width, height) = image.dimensions();
+    let color_space = image.color_space();
+
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(color_space.bytes_per_pixel()));
+    if expected != Some(image.pixels().len()) {
+        return Err(OutputError::MalformedBuffer);
+    }
+
+    let file = File::create(path).map_err(encoding_failed)?;
+    let mut writer = BufWriter::new(file);
+
+    let webp_color = match color_space {
+        ColorSpace::Rgb8 => image_webp::ColorType::Rgb8,
+        ColorSpace::Rgba8 => image_webp::ColorType::Rgba8,
+        ColorSpace::Luma8 => image_webp::ColorType::L8,
+        ColorSpace::Rgb16 => {
+            return Err(OutputError::EncodingFailed(
+                "WebP format does not support 16-bit channels".to_owned(),
+            ));
+        }
+    };
+
+    let encoder = image_webp::WebPEncoder::new(&mut writer);
+    encoder
+        .encode(image.pixels(), width, height, webp_color)
+        .map_err(encoding_failed)?;
+
+    writer.flush().map_err(encoding_failed)
 }
 
 #[cfg(test)]
@@ -809,6 +878,49 @@ mod tests {
             &bytes[physical + 4..physical + 13],
             &[0, 0, 0x0B, 0x13, 0, 0, 0x0B, 0x13, 1]
         );
+    }
+
+    /// The stego is written in the format of the container it came from.
+    #[test]
+    fn the_stego_is_written_in_the_containers_own_format() {
+        let source = container(ColorSpace::Rgb8);
+        let pixels = source.pixels().to_vec();
+
+        for (format, magic, image_format) in [
+            (
+                ContainerFormat::Tiff,
+                &b"II"[..],
+                ImageFormat::Tiff,
+            ),
+            (
+                ContainerFormat::Webp,
+                &b"RIFF"[..],
+                ImageFormat::WebP,
+            ),
+        ] {
+            let buffer = ImageBuffer::with_envelope_and_format(
+                pixels.clone(),
+                WIDTH,
+                HEIGHT,
+                ColorSpace::Rgb8,
+                format,
+                PngEnvelope::synthesised(),
+            );
+
+            let file = NamedTempFile::new().expect("temporary stego file");
+            write_stego(&buffer, file.path()).expect("the container must be writable");
+
+            let bytes = std::fs::read(file.path()).expect("the written file must be readable");
+            assert_eq!(
+                &bytes[..magic.len()],
+                magic,
+                "{format:?} must keep its own signature"
+            );
+
+            let decoded = image::load_from_memory_with_format(&bytes, image_format)
+                .expect("the file must decode as its own format");
+            assert_eq!(decoded.into_rgb8().into_raw(), pixels);
+        }
     }
 
     /// The pixel stream is cut into chunks of the size the original used.

@@ -693,6 +693,8 @@ fn describe(
         Error::IoError(_) => ("IoError", None),
         Error::JpegDetected => ("JpegDetected", None),
         Error::WebpDetected => ("WebpDetected", None),
+        Error::LossyWebpDetected => ("LossyWebpDetected", None),
+        Error::LossyTiffDetected => ("LossyTiffDetected", None),
         Error::NotPng => ("NotPng", None),
         Error::UnsupportedColorSpace { .. } => ("UnsupportedColorSpace", None),
         Error::ImageTooSmall { width, height, .. } => ("ImageTooSmall", Some((*width, *height))),

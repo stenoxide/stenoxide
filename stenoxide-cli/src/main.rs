@@ -1022,14 +1022,21 @@ fn describe_rejection(path: &Path, error: &ValidationError) -> String {
              Note that a PNG converted from a JPEG is refused as well; the \
              container must never have been JPEG-compressed."
         ),
-        ValidationError::WebpDetected => format!(
-            "Error: {file} is a WebP and cannot be used as a container.\n       \
-             Only PNG containers that have never been through a lossy codec are \
-             supported."
+        ValidationError::LossyWebpDetected | ValidationError::WebpDetected => format!(
+            "Error: {file} is a lossy WebP and cannot be used as a container.\n       \
+             Only lossless containers (PNG, TIFF, WebP) that have never been \
+             through a lossy codec are supported."
+        ),
+        ValidationError::LossyTiffDetected => format!(
+            "Error: {file} is a TIFF whose pixels are JPEG-compressed and cannot \
+             be used as a container.\n       \
+             Only lossless TIFF files are supported; convert the image to PNG \
+             or an uncompressed TIFF first."
         ),
         ValidationError::NotPng => format!(
-            "Error: {file} is not a PNG image.\n       \
-             Containers must be PNG files of at least 2000x2000 pixels."
+            "Error: {file} is not a supported lossless image.\n       \
+             Containers must be PNG, TIFF or lossless WebP files of at least \
+             2000x2000 pixels."
         ),
         ValidationError::ImageTooSmall { width, height, min } => format!(
             "Error: {file} is {width}x{height}, which is too small.\n       \
@@ -1087,6 +1094,8 @@ fn describe_embed_rejection(path: &Path, error: &ValidationError) -> String {
     match error {
         ValidationError::JpegDetected
         | ValidationError::WebpDetected
+        | ValidationError::LossyWebpDetected
+        | ValidationError::LossyTiffDetected
         | ValidationError::NotPng
         | ValidationError::ImageTooSmall { .. }
         | ValidationError::ImageTooLarge { .. }
@@ -2255,6 +2264,8 @@ mod tests {
         let rejections = [
             ValidationError::JpegDetected,
             ValidationError::WebpDetected,
+            ValidationError::LossyWebpDetected,
+            ValidationError::LossyTiffDetected,
             ValidationError::NotPng,
             ValidationError::ImageTooSmall {
                 width: 800,

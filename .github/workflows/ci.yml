@@ -68,12 +68,17 @@ jobs:
 
       # A merge gate, not a report: a pull request that drops line coverage of
       # the workspace below 90% fails here and does not land. The instrumented
-      # build reruns the whole suite, so it uses the same optimised profile as
-      # `cargo test` above — see `[profile.coverage]` in the workspace manifest —
-      # rather than paying the debug cost twice.
+      # build reruns the whole suite, so it is told explicitly to use the
+      # optimised `coverage` profile (`[profile.coverage]` in the workspace
+      # manifest, inheriting `release` and holding `codegen-units` at 1 for
+      # stable line attribution) rather than the profile cargo-llvm-cov would
+      # otherwise pick for a test run — the `test` profile, which is debug and
+      # turned this step into the better part of an hour. The flag is not
+      # optional: the profile defined in the manifest is never consulted unless
+      # it is named.
       - name: Check coverage
         if: github.base_ref == 'stable'
-        run: cargo llvm-cov --workspace --fail-under-lines 90
+        run: cargo llvm-cov --workspace --profile coverage --fail-under-lines 90
 
       # Pinned and cached rather than compiled from source every run: a source
       # build is three minutes, and the binary is shared with the release

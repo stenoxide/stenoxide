@@ -376,13 +376,14 @@ fn every_validation_gate_names_what_it_refused() {
         "got: {jpeg:?}"
     );
 
-    // A WebP, likewise: the other lossy format a user reaches for by mistake.
+    // A lossy WebP, likewise: the other lossy format a user reaches for by
+    // mistake.
     support::write_webp_header(scratch.path());
     let webp = load_and_validate(scratch.path())
         .map(|_| ())
-        .expect_err("a webp must be refused");
+        .expect_err("a lossy webp must be refused");
     assert!(
-        matches!(webp, ValidationError::WebpDetected),
+        matches!(webp, ValidationError::LossyWebpDetected),
         "got: {webp:?}"
     );
 

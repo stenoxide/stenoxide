@@ -10,6 +10,7 @@
 //! by its pixels, and the wrapper is the cheaper of the two to read.
 
 pub mod buffer;
+pub mod deflate;
 pub mod envelope;
 pub mod jpeg_detect;
 pub mod phash;

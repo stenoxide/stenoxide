@@ -11,6 +11,29 @@ use zeroize::Zeroize;
 
 use crate::image_io::envelope::PngEnvelope;
 
+/// Container image format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ContainerFormat {
+    /// PNG format.
+    #[default]
+    Png,
+    /// TIFF format.
+    Tiff,
+    /// WebP format.
+    Webp,
+}
+
+impl ContainerFormat {
+    /// File extension associated with this format.
+    pub fn extension(&self) -> &'static str {
+        match self {
+            ContainerFormat::Png => "png",
+            ContainerFormat::Tiff => "tiff",
+            ContainerFormat::Webp => "webp",
+        }
+    }
+}
+
 /// Pixel layout of a decoded container image.
 ///
 /// Only layouts that expose an integer-valued, losslessly representable sample
@@ -101,6 +124,7 @@ pub struct ImageBuffer {
     width: u32,
     height: u32,
     color_space: ColorSpace,
+    format: ContainerFormat,
     envelope: PngEnvelope,
 }
 
@@ -117,16 +141,22 @@ impl ImageBuffer {
     /// [`ImageBuffer::with_envelope`] instead, so that the file written back out
     /// can be shaped like the file that was read.
     pub(crate) fn new(pixels: Vec<u8>, width: u32, height: u32, color_space: ColorSpace) -> Self {
-        Self::with_envelope(
+        Self::with_envelope_and_format(
             pixels,
             width,
             height,
             color_space,
+            ContainerFormat::Png,
             PngEnvelope::synthesised(),
         )
     }
 
     /// Builds a buffer that remembers the wrapper its samples arrived in.
+    ///
+    /// The samples are PNG samples; the format is assumed to be PNG. Only the
+    /// test suites build buffers this way; every production path carries an
+    /// explicit format.
+    #[cfg(test)]
     pub(crate) fn with_envelope(
         pixels: Vec<u8>,
         width: u32,
@@ -134,13 +164,38 @@ impl ImageBuffer {
         color_space: ColorSpace,
         envelope: PngEnvelope,
     ) -> Self {
+        Self::with_envelope_and_format(
+            pixels,
+            width,
+            height,
+            color_space,
+            ContainerFormat::Png,
+            envelope,
+        )
+    }
+
+    /// Builds a buffer that remembers the container its samples arrived in.
+    pub(crate) fn with_envelope_and_format(
+        pixels: Vec<u8>,
+        width: u32,
+        height: u32,
+        color_space: ColorSpace,
+        format: ContainerFormat,
+        envelope: PngEnvelope,
+    ) -> Self {
         Self {
             pixels,
             width,
             height,
             color_space,
+            format,
             envelope,
         }
+    }
+
+    /// The format of the container file.
+    pub fn format(&self) -> ContainerFormat {
+        self.format
     }
 
     /// The shape of the file these samples were read from.

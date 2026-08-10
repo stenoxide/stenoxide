@@ -41,6 +41,7 @@ use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
 use stenoxide_core::image_io::buffer::CoverSource;
+use stenoxide_core::image_io::envelope::PngEnvelope;
 use stenoxide_core::image_io::phash::PHashSalt;
 use stenoxide_core::image_io::validate::{load_and_validate, probe_geometry};
 
@@ -117,6 +118,22 @@ const NOTHING_USABLE_HINT: &str = "\n\
 /// the accurate name and it is not the useful one here: somebody scanning a
 /// folder of holiday photographs is being warned, not taught, and the word
 /// would send them looking for a setting that does not exist.
+/// Heading of the envelope section.
+const ENVELOPE_HEADING: &str = "  File envelope of the usable containers:";
+
+/// Said once under the envelope section, because it is the same for every row.
+///
+/// Two things a stego image cannot inherit from its container, and both are
+/// decisions rather than defects. The metadata is dropped on purpose: a title,
+/// a camera serial or a GPS fix is exactly what a carrier should not repeat.
+/// The compressed stream is written by this program's deflate encoder, which is
+/// not the one that wrote the original, so its byte-level shape differs even
+/// when every chunk around it matches.
+const ENVELOPE_ADVICE: &str = "\
+  Preserved chunks and IDAT layout are reproduced in the stego image. Metadata\n\
+  chunks are always discarded, and the compressed stream is re-encoded, so a\n\
+  container carrying less metadata yields a stego image closer to its original.";
+
 const SHARED_SALT_HEADING: &str =
     "WARNING: these images are one container as far as the key is concerned.";
 
@@ -147,6 +164,8 @@ enum Verdict {
         dimensions: (u32, u32),
         /// Payload bytes it admits, after encryption.
         capacity_bytes: usize,
+        /// What its file envelope carries, and how much of it survives.
+        envelope: EnvelopeFacts,
     },
     /// The file cannot be used, for the reason named.
     ///
@@ -159,6 +178,35 @@ enum Verdict {
         /// Dimensions, when the file decoded far enough to have any.
         dimensions: Option<(u32, u32)>,
     },
+}
+
+/// What a container's PNG envelope says, reduced to what a chooser needs.
+///
+/// A copy of four numbers rather than a borrow of the envelope: the image
+/// buffer is dropped as soon as the file has been examined, and nothing here
+/// is worth keeping four megapixels alive for.
+#[derive(Clone, Copy)]
+struct EnvelopeFacts {
+    /// Technical chunks the writer will reproduce.
+    preserved: usize,
+    /// Metadata and provenance chunks, dropped on purpose.
+    discarded: usize,
+    /// How many IDAT chunks the file was cut into.
+    idat_chunks: usize,
+    /// Size of those chunks, which is what separates one encoder from another.
+    idat_size: usize,
+}
+
+impl EnvelopeFacts {
+    /// Reads the four numbers out of an envelope.
+    fn of(envelope: &PngEnvelope) -> Self {
+        Self {
+            preserved: envelope.preserved_chunks().len(),
+            discarded: envelope.discarded_chunks(),
+            idat_chunks: envelope.idat_chunk_count(),
+            idat_size: envelope.idat_chunk_size(),
+        }
+    }
 }
 
 /// One examined file.
@@ -568,11 +616,14 @@ fn examine(path: PathBuf) -> Examined {
             // The cost layer has the last word, and it is the expensive one:
             // it is only reached for files that already passed every gate of
             // layer 1.
+            let envelope = EnvelopeFacts::of(image.envelope());
+
             match analyse_container(&image) {
                 Some((capacity_bytes, salt)) => (
                     Verdict::Usable {
                         dimensions,
                         capacity_bytes,
+                        envelope,
                     },
                     Some(salt),
                 ),
@@ -642,6 +693,8 @@ fn describe(
         Error::IoError(_) => ("IoError", None),
         Error::JpegDetected => ("JpegDetected", None),
         Error::WebpDetected => ("WebpDetected", None),
+        Error::LossyWebpDetected => ("LossyWebpDetected", None),
+        Error::LossyTiffDetected => ("LossyTiffDetected", None),
         Error::NotPng => ("NotPng", None),
         Error::UnsupportedColorSpace { .. } => ("UnsupportedColorSpace", None),
         Error::ImageTooSmall { width, height, .. } => ("ImageTooSmall", Some((*width, *height))),
@@ -718,6 +771,7 @@ fn render_listing_with(
     let mut unusable = 0usize;
     let mut rows: Vec<Row> = Vec::new();
     let mut rejected: Vec<Row> = Vec::new();
+    let mut envelopes: Vec<(String, EnvelopeFacts)> = Vec::new();
 
     for entry in entries {
         let path = entry.path.display().to_string();
@@ -726,8 +780,10 @@ fn render_listing_with(
             Verdict::Usable {
                 dimensions: (width, height),
                 capacity_bytes,
+                envelope,
             } => {
                 usable += 1;
+                envelopes.push((file_name(&entry.path), *envelope));
                 rows.push(Row {
                     mark: usable_mark,
                     path,
@@ -818,6 +874,10 @@ fn render_listing_with(
         let _ = writeln!(report, "  Run with --all to see why an image was rejected.");
     }
 
+    if !envelopes.is_empty() {
+        report.push_str(&render_envelopes(&envelopes));
+    }
+
     // Between the summary and the pointer onwards, which is where it changes
     // what the reader does next: the summary has just told them how many
     // containers they have, and the pointer is about to tell them to use one.
@@ -845,6 +905,41 @@ fn render_listing_with(
 /// all of them. The alternative — repeating the consequence beside every group
 /// — was rejected for the reason the whole block exists: a reader who meets the
 /// same four lines three times reads them none of those times.
+/// Renders the envelope of every usable container, one line each.
+///
+/// One line per file and four numbers on it, because the question this answers
+/// is "which of these two photos should I use", not "what is in this file". A
+/// chunk-by-chunk dump would be more complete and would be read by nobody; what
+/// a chooser needs is which container carries least that cannot be reproduced.
+///
+/// The advice below the list is written once rather than per row: it is the
+/// same sentence for every file, and repeating it would bury the numbers it is
+/// there to explain.
+fn render_envelopes(envelopes: &[(String, EnvelopeFacts)]) -> String {
+    let name_width = column_width("", envelopes.iter().map(|(name, _)| name.as_str()));
+
+    let mut section = String::new();
+    let _ = writeln!(section, "
+{ENVELOPE_HEADING}");
+
+    for (name, facts) in envelopes {
+        let EnvelopeFacts {
+            preserved,
+            discarded,
+            idat_chunks,
+            idat_size,
+        } = facts;
+
+        let _ = writeln!(
+            section,
+            "    {name:<name_width$}  {preserved} preserved, {discarded} discarded, {idat_chunks} IDAT of {idat_size} B"
+        );
+    }
+
+    let _ = writeln!(section, "{ENVELOPE_ADVICE}");
+    section
+}
+
 fn render_collisions(groups: &[SaltGroup]) -> String {
     if groups.is_empty() {
         return String::new();
@@ -906,8 +1001,15 @@ fn render_json(entries: &[Entry], collisions: &[SaltGroup]) -> String {
             Verdict::Usable {
                 dimensions: (width, height),
                 capacity_bytes,
+                envelope:
+                    EnvelopeFacts {
+                        preserved,
+                        discarded,
+                        idat_chunks,
+                        idat_size,
+                    },
             } => valid.push(format!(
-                "    {{\n      \"path\": \"{path}\",\n      \"dimensions\": [{width}, {height}],\n      \"capacity_kb\": {:.1}\n    }}",
+                "    {{\n      \"path\": \"{path}\",\n      \"dimensions\": [{width}, {height}],\n      \"capacity_kb\": {:.1},\n      \"envelope\": {{\n        \"preserved_chunks\": {preserved},\n        \"discarded_chunks\": {discarded},\n        \"idat_chunks\": {idat_chunks},\n        \"idat_chunk_size\": {idat_size}\n      }}\n    }}",
                 *capacity_bytes as f64 / BYTES_PER_KIB
             )),
             Verdict::Unusable { reason, .. } => invalid.push(format!(
@@ -1095,6 +1197,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (2000, 2400),
                     capacity_bytes: 12_698,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1137,6 +1240,92 @@ mod tests {
     /// Everything from the blank line after the header down to the blank line
     /// before the summary: the table itself, which is the only part the widths
     /// apply to.
+    /// The envelope section names every usable container and no rejected one.
+    ///
+    /// The section exists to be compared across the files a user is choosing
+    /// between, so a file that cannot be chosen has no line in it. The advice
+    /// underneath is written once however many rows there are, because it is
+    /// the same for all of them.
+    #[test]
+    fn the_envelope_section_lists_only_what_can_be_used() {
+        let entries = vec![
+            Entry {
+                path: PathBuf::from("rich.png"),
+                verdict: Verdict::Usable {
+                    dimensions: (2000, 2000),
+                    capacity_bytes: 10_000,
+                    envelope: EnvelopeFacts {
+                        preserved: 3,
+                        discarded: 4,
+                        idat_chunks: 12,
+                        idat_size: 8_192,
+                    },
+                },
+            },
+            Entry {
+                path: PathBuf::from("refused.png"),
+                verdict: Verdict::Unusable {
+                    reason: "JpegDetected",
+                    dimensions: Some((2000, 2000)),
+                },
+            },
+        ];
+
+        let rendered = render_listing_with(listing_marks(), ".", &entries, &[], true);
+
+        assert!(
+            rendered.contains(ENVELOPE_HEADING),
+            "a usable container must bring the section with it"
+        );
+        assert!(
+            rendered.contains("3 preserved, 4 discarded, 12 IDAT of 8192 B"),
+            "the four numbers must reach the reader:\n{rendered}"
+        );
+        assert_eq!(
+            rendered.matches("preserved,").count(),
+            1,
+            "a rejected file must not get a line in the section"
+        );
+        assert_eq!(
+            rendered.matches("Metadata").count(),
+            1,
+            "the advice is said once, not once per row"
+        );
+    }
+
+    /// A scan with nothing usable in it has no envelope section at all.
+    #[test]
+    fn nothing_usable_means_no_envelope_section() {
+        let entries = vec![Entry {
+            path: PathBuf::from("refused.png"),
+            verdict: Verdict::Unusable {
+                reason: "JpegDetected",
+                dimensions: None,
+            },
+        }];
+
+        let rendered = render_listing_with(listing_marks(), ".", &entries, &[], true);
+
+        assert!(
+            !rendered.contains(ENVELOPE_HEADING),
+            "an empty section is worse than no section"
+        );
+    }
+
+    /// The envelope of a container built by this program, for the tests.
+    ///
+    /// Every rendering test asserts about columns and ordering rather than
+    /// about the envelope, so one value serves all of them; the tests that are
+    /// about the envelope state their own.
+    fn plain_envelope() -> EnvelopeFacts {
+        EnvelopeFacts {
+            preserved: 0,
+            discarded: 0,
+            idat_chunks: 1,
+            idat_size: 65_536,
+        }
+    }
+
     fn table_of(rendered: &str) -> Vec<&str> {
         rendered
             .lines()
@@ -1165,6 +1354,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (3840, 2160),
                     capacity_bytes: 76_000,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1206,6 +1396,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (3264, 2448),
                     capacity_bytes: 17_000,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1213,6 +1404,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (2592, 4608),
                     capacity_bytes: 25_400,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1220,6 +1412,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (6526, 3679),
                     capacity_bytes: 51_000,
+                    envelope: plain_envelope(),
                 },
             },
         ];
@@ -1275,6 +1468,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (3000, 3000),
                     capacity_bytes: 22_000,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1356,6 +1550,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (2000, 2000),
                     capacity_bytes: 8_300,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1370,6 +1565,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (2400, 2400),
                     capacity_bytes: 12_000,
+                    envelope: plain_envelope(),
                 },
             },
         ];
@@ -1401,6 +1597,7 @@ mod tests {
             verdict: Verdict::Usable {
                 dimensions: (2000, 2000),
                 capacity_bytes: 8_300,
+                envelope: plain_envelope(),
             },
         };
         let rejected = || Entry {
@@ -1454,6 +1651,7 @@ mod tests {
                 verdict: Verdict::Usable {
                     dimensions: (3000, 3000),
                     capacity_bytes: 22_000,
+                    envelope: plain_envelope(),
                 },
             },
             Entry {
@@ -1507,6 +1705,7 @@ mod tests {
             verdict: Verdict::Usable {
                 dimensions: (2000, 2000),
                 capacity_bytes: 8_300,
+                envelope: plain_envelope(),
             },
         });
         assert!(!render_listing(".", &mixed, &[], true).contains("stenoxide generate"));
@@ -1527,6 +1726,7 @@ mod tests {
             verdict: Verdict::Usable {
                 dimensions: (2000, 2000),
                 capacity_bytes: 8_300,
+                envelope: plain_envelope(),
             },
         }];
 
@@ -1551,6 +1751,7 @@ mod tests {
             verdict: Verdict::Usable {
                 dimensions: (2000, 2000),
                 capacity_bytes: 8_300,
+                envelope: plain_envelope(),
             },
         };
         let rejected = || Entry {
@@ -1603,6 +1804,7 @@ mod tests {
             verdict: Verdict::Usable {
                 dimensions: (2000, 2000),
                 capacity_bytes: 8_300,
+                envelope: plain_envelope(),
             },
         }
     }

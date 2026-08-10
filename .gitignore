@@ -8,6 +8,16 @@ LIBSDC_PATH
 lcov.info
 coverage/
 
+# Assistant tooling: caches, installed packages and session logs written into
+# the working tree by whatever editor or agent someone happens to use. None of
+# it describes the project and none of it is reproducible from the repository.
+# `.claude/settings.json` is the exception and is committed: it is a project
+# setting rather than a local one, which is why only the local override below is
+# ignored.
+.opencode/
+.claude/settings.local.json
+.aider*
+
 # Test fixtures are generated on demand by the integration suite, never
 # committed. See stenoxide-core/tests/support/mod.rs.
 stenoxide-core/tests/fixtures/

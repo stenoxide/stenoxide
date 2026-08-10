@@ -548,8 +548,9 @@ enum Command {
     /// output.
     Extract {
         /// The stego image to read. Repeat it to reassemble a message that was
-        /// split across several images; the order does not matter, and all of
-        /// them are needed.
+        /// split across several images; the order does not matter. Give it the
+        /// whole set: a split message needs all of them, a message shared with
+        /// --threshold N needs any N, and extract works out which on its own.
         #[arg(long, short = 'i', value_name = "PATH", num_args = 1, required = true)]
         input: Vec<PathBuf>,
         /// EXPERIMENTAL. Private key file to read the container with, from

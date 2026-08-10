@@ -414,6 +414,24 @@ stenoxide generate --output container.png --input big.bin --width 2500 --height 
 The refusal printed when a payload does not fit already names a size that would
 hold it, so this is rarely a number you have to work out yourself.
 
+For a split, `generate` is where the set's images come from: there is no
+command that draws and distributes in one step, each invocation makes a single
+container, and `embed` accepts synthetic pictures like any other. Generate as
+many as the set needs and pass them all to one `embed`:
+
+```sh
+stenoxide generate --output a.png --width 2500 --height 2500
+stenoxide generate --output b.png --width 2500 --height 2500
+stenoxide generate --output c.png --width 2500 --height 2500
+stenoxide embed --input a.png --input b.png --input c.png \
+                --output a-out.png --output b-out.png --output c-out.png \
+                --threshold 2 --payload notes.txt
+```
+
+Under a threshold, every image carries the whole message, so size each
+container for it on its own; in a plain split the capacities add up, and three
+default 2000x2000 containers already admit about 24 KB.
+
 It is a different construction, not a convenience. Each sample of the image is
 drawn from the texture's own distribution *conditioned* on the ciphertext bit it
 carries, so a container holding a message and one holding nothing are draws from

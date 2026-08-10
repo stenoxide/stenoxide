@@ -40,46 +40,55 @@ jobs:
         run: cargo clippy --workspace -- -D warnings
 
       # The suite and the coverage floor are the expensive half of this job:
-      # together with the `cargo install` below they were most of the fifteen
-      # minutes every `main` pull request spent, against a 2,000 minute monthly
+      # together with the `cargo install` below they were most of the minutes
+      # every `main` pull request would spend, against a 2,000 minute monthly
       # budget. Nothing is published from `main`, and no commit reaches `stable`
       # without passing through this same job with them switched on, so running
       # them on each feature branch buys an earlier signal at a price the free
       # tier cannot carry. Run them locally while working; CI proves them at the
       # release merge.
+      #
+      # The suite runs in release, not debug. Its heavy half — the integration
+      # suites that drive full pipelines over four-megapixel containers with a
+      # HILL cost map, the embedding invariant gate included — is several times
+      # slower in a debug build, and the gate refuses to compile under one at
+      # all. As container-level suites were added the debug run grew to the
+      # better part of an hour; the optimised build the published binary ships
+      # with settles it in minutes. The trade-off is giving up debug's overflow
+      # checks, which is the one thing a release build masks; the verdict that
+      # matters is behaviour, and the profile being measured is the one that
+      # ships.
       - name: cargo test
         if: github.base_ref == 'stable'
-        run: cargo test --workspace
-
-      # The embedding invariant gate — the tests that measure what this program
-      # is, rather than that its code runs — drives a full pipeline over a
-      # four-megapixel container plus a HILL cost map. In a debug build that is
-      # minutes of work, so the gate refuses to compile under one; it is
-      # deliberately excluded from `cargo test` above and run here, alone, in an
-      # optimised build where it stays under a minute.
-      #
-      # It stays on `stable` for the same reason the rest of the expensive suite
-      # does: running it against `main` would mean compiling the workspace in
-      # release on every pull request, which is well over the minute the cheap
-      # split allows. It guards the release merge, which is the place the
-      # property it measures actually matters.
-      - name: Run the embedding invariant gate
-        if: github.base_ref == 'stable'
-        run: cargo test --release -p stenoxide-core --test embedding_invariants
+        run: cargo test --workspace --release
 
       - name: Install cargo-llvm-cov
         if: github.base_ref == 'stable'
         run: cargo install cargo-llvm-cov --locked
 
       # A merge gate, not a report: a pull request that drops line coverage of
-      # the workspace below 90% fails here and does not land.
+      # the workspace below 90% fails here and does not land. The instrumented
+      # build reruns the whole suite, so it uses the same optimised profile as
+      # `cargo test` above — see `[profile.coverage]` in the workspace manifest —
+      # rather than paying the debug cost twice.
       - name: Check coverage
         if: github.base_ref == 'stable'
         run: cargo llvm-cov --workspace --fail-under-lines 90
 
-      - name: Install cargo-audit
+      # Pinned and cached rather than compiled from source every run: a source
+      # build is three minutes, and the binary is shared with the release
+      # workflow's verify job through the same cache.
+      - name: Cache cargo-audit
+        id: audit-cache
         if: github.base_ref == 'stable'
-        run: cargo install cargo-audit --locked
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.22.2
+
+      - name: Install cargo-audit
+        if: github.base_ref == 'stable' && steps.audit-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version 0.22.2 --locked
 
       - name: cargo audit
         if: github.base_ref == 'stable'

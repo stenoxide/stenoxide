@@ -74,9 +74,19 @@ jobs:
       # already known. The advisory database is not a property of the tree: it
       # moves on its own, and a vulnerability published between the merge and
       # this run is exactly the kind of thing that must stop a release rather
-      # than ship in one.
+      # than ship in one. The tool itself is pinned and cached — the CI run of
+      # the same merge saves the binary under the same cache key, so a source
+      # build is not paid for twice.
+      - name: Cache cargo-audit
+        id: audit-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.22.2
+
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        if: steps.audit-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version 0.22.2 --locked
 
       - name: cargo audit
         run: cargo audit

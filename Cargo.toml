@@ -26,13 +26,16 @@ homepage = "https://github.com/stenoxide/stenoxide"
 # no use to anyone consuming the library.
 exclude = ["tests/*", "scripts/*", "examples/*"]
 
-# Coverage runs the test profile with instrumentation, and instrumentation is
-# per-codegen-unit: with the default parallel split a line can be attributed to
-# whichever unit inlined it, which shows up as a coverage figure that moves
+# Coverage runs the release profile with instrumentation, and instrumentation
+# is per-codegen-unit: with the default parallel split a line can be attributed
+# to whichever unit inlined it, which shows up as a coverage figure that moves
 # between machines. One unit is slower to build and reports the same numbers
-# everywhere, which is what a merge gate needs.
+# everywhere, which is what a merge gate needs. It inherits `release` rather
+# than `test` because the gate reruns the whole integration suite, and in a
+# debug build that execution was the most expensive step in the release flow
+# by an order of magnitude; see ci.yml.
 [profile.coverage]
-inherits = "test"
+inherits = "release"
 codegen-units = 1
 
 [workspace.dependencies]

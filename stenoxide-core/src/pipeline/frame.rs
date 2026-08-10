@@ -61,9 +61,10 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
-use png::{BitDepth, ColorType, Compression, Encoder, Filter};
+use png::{BitDepth, ColorType, DeflateCompression, Encoder, Filter};
 
 use crate::image_io::buffer::{ColorSpace, CoverSource, ImageBuffer};
+use crate::image_io::deflate::DeflateProfile;
 use crate::image_io::envelope;
 use crate::pipeline::error::OutputError;
 
@@ -236,30 +237,101 @@ fn encoding_failed<E: fmt::Display>(err: E) -> OutputError {
     OutputError::EncodingFailed(err.to_string())
 }
 
-/// An encoder configured the way every container this crate writes is encoded.
+/// Share of rows one filter type has to hold before it is imitated outright.
+///
+/// An encoder that filters every row the same way — and plenty do, `Up` and
+/// `Paeth` being the common choices — produces a histogram with one bar. Below
+/// this share the original was filtering adaptively, and the right imitation of
+/// an adaptive encoder is an adaptive encoder, not a fixed filter picked from
+/// its output.
+const FIXED_FILTER_SHARE: f32 = 0.98;
+
+/// The deflate level to ask for so that the stream declares `class`.
+///
+/// `FLEVEL` is two bits and stands for a *class* of level rather than a level,
+/// so the reverse map is a choice among several. The values are the ones both
+/// zlib and the compressor behind `flate2` agree on: level 1 is the fastest
+/// class on either, 3 is fast on either, 6 is the default class on either and 9
+/// is the slowest. Picking a level the two disagree about would produce a stream
+/// whose header says something other than what was asked for.
+fn deflate_level_for_class(class: u8) -> u8 {
+    match class {
+        0 => 1,
+        1 => 3,
+        3 => 9,
+        // Two, and anything a two-bit field cannot hold.
+        _ => 6,
+    }
+}
+
+/// The compression settings that come closest to the container's own stream.
+///
+/// # What is matched, and what is not
+///
+/// The level class is matched: an encoder asked for the level the class maps
+/// back to declares that class in its zlib header, so the two bytes at the front
+/// of the pixel stream agree with the original's.
+///
+/// The window is not, and cannot be from here. The compressor behind `flate2`
+/// writes a thirty-two kibibyte window into every stream it produces except the
+/// degenerate ones, which is what every ordinary encoder declares too — so the
+/// mismatch only arises for a container that was itself unusual, and imitating
+/// it would mean replacing the compressor rather than configuring it.
+///
+/// A container with no readable header of its own — one this crate drew, or one
+/// whose stream would not parse — is written at the default class, which is what
+/// libpng and therefore most of the world's PNGs declare.
+fn deflate_settings(profile: &DeflateProfile) -> DeflateCompression {
+    let class = profile
+        .header()
+        .map(|header| header.level_class())
+        .unwrap_or(2);
+
+    DeflateCompression::Level(deflate_level_for_class(class))
+}
+
+/// The filtering heuristic that comes closest to the container's own.
+///
+/// A container whose rows almost all carry one filter type was written by an
+/// encoder that does not choose per row, and is imitated by fixing the filter to
+/// that type. Anything else was written adaptively and is imitated adaptively:
+/// `Filter::Adaptive` minimises the sum of absolute differences per row, which
+/// is the same heuristic libpng applies by default, so the two agree on most
+/// rows of the same image without either being told about the other.
+fn filter_strategy(profile: &DeflateProfile) -> Filter {
+    match profile.filters().dominant() {
+        Some((filter, share)) if share >= FIXED_FILTER_SHARE => match filter {
+            0 => Filter::NoFilter,
+            1 => Filter::Sub,
+            2 => Filter::Up,
+            3 => Filter::Avg,
+            _ => Filter::Paeth,
+        },
+        _ => Filter::Adaptive,
+    }
+}
+
+/// An encoder configured to compress like the file the container came from.
 ///
 /// One function for both passes below — the compression pass and the file
 /// itself — because the header of the second has to describe the stream the
 /// first produced. Two configurations that drifted apart would write a file
 /// whose `IHDR` and whose pixels disagree.
 ///
-/// The deflate settings are the ones the high-level encoder this replaces used,
-/// restated rather than left to a default. `Compression::Fast` is what
-/// `image`'s `PngEncoder` defaults to — the `#[default]` of its own
-/// `CompressionType` — and it selects the fdeflate compressor, which is
-/// specialised for PNG rows and produces a stream that nothing else in this
-/// crate is allowed to change: pairing that stream with the cover's is a
-/// separate task. Everything else in this module changes only the layout of the
-/// file, never the compressed bytes of its pixels.
+/// The deflate settings are taken from the container's own stream rather than
+/// chosen: see [`crate::image_io::deflate`] for what a stream gives away and
+/// which part of it can be matched. None of it touches the samples — this
+/// function decides how the pixels are packed and never what they are.
 fn configured_encoder<W: Write>(sink: W, image: &ImageBuffer) -> Encoder<'static, W> {
     let (width, height) = image.dimensions();
     let (color_type, bit_depth) = png_layout(image.color_space());
+    let profile = image.envelope().deflate_profile();
 
     let mut encoder = Encoder::new(sink, width, height);
     encoder.set_color(color_type);
     encoder.set_depth(bit_depth);
-    encoder.set_compression(Compression::Fast);
-    encoder.set_filter(Filter::Adaptive);
+    encoder.set_deflate_compression(deflate_settings(profile));
+    encoder.set_filter(filter_strategy(profile));
 
     encoder
 }
@@ -422,6 +494,7 @@ mod tests {
     use image::ImageFormat;
     use tempfile::NamedTempFile;
 
+    use crate::image_io::deflate::read_profile;
     use crate::image_io::envelope::PngEnvelope;
 
     /// Width of the throwaway containers below, in pixels.
@@ -821,6 +894,322 @@ mod tests {
         let (last, full) = idat.split_last().expect("at least one chunk");
         assert!(full.iter().all(|&length| length == 8192), "{idat:?}");
         assert!(*last <= 8192, "{idat:?}");
+    }
+
+    /// Reads the `IHDR` payload and the `IDAT` pieces out of a written file.
+    fn stream_of(bytes: &[u8]) -> (Option<&[u8]>, Vec<&[u8]>) {
+        let mut header = None;
+        let mut idat = Vec::new();
+        let mut offset = envelope::SIGNATURE_LEN;
+
+        while let Some((code, data, next)) = envelope::read_chunk(bytes, offset) {
+            match &code {
+                b"IHDR" => header = Some(data),
+                b"IDAT" => idat.push(data),
+                b"IEND" => break,
+                _ => {}
+            }
+            offset = next;
+        }
+
+        (header, idat)
+    }
+
+    /// Writes a container and profiles the pixel stream of the file it produced.
+    fn written_profile(image: &ImageBuffer) -> crate::image_io::deflate::DeflateProfile {
+        let file = NamedTempFile::new().expect("temporary stego file");
+        write_png(image, file.path()).expect("the container must be writable");
+
+        let bytes = std::fs::read(file.path()).expect("the written file must be readable");
+        let (header, idat) = stream_of(&bytes);
+
+        read_profile(header, &idat)
+    }
+
+    /// The level class the container declared is the one the stego declares.
+    ///
+    /// The cheapest half of the imitation, and the one that is verifiable
+    /// without decompressing anything: two bytes at the front of the pixel
+    /// stream that used to say "written by an encoder tuned for speed" on every
+    /// file this crate produced, whatever the container said.
+    #[test]
+    fn the_stego_declares_the_level_class_of_its_container() {
+        let noisy = noisy_container(200, ColorSpace::Rgb8);
+
+        for (level, expected_class) in [(1u32, 0u8), (3, 1), (6, 2), (9, 3)] {
+            // A file compressed at a known level, read back the way a container
+            // is read, and written out again.
+            let mut encoded: Vec<u8> = Vec::new();
+            {
+                let mut encoder = Encoder::new(&mut encoded, 200, 200);
+                encoder.set_color(ColorType::Rgb);
+                encoder.set_depth(BitDepth::Eight);
+                encoder.set_deflate_compression(DeflateCompression::Level(level as u8));
+                let mut writer = encoder.write_header().expect("the fixture must encode");
+                writer
+                    .write_image_data(noisy.pixels())
+                    .expect("the fixture must encode");
+                writer.finish().expect("the fixture must encode");
+            }
+
+            let envelope = PngEnvelope::read(&encoded);
+            let container = envelope
+                .deflate_profile()
+                .header()
+                .expect("the fixture declares a header");
+            assert_eq!(
+                container.level_class(),
+                expected_class,
+                "level {level} must declare class {expected_class}"
+            );
+
+            let image = ImageBuffer::with_envelope(
+                noisy.pixels().to_vec(),
+                200,
+                200,
+                ColorSpace::Rgb8,
+                envelope,
+            );
+
+            let stego = written_profile(&image);
+            let distance = image.envelope().deflate_profile().compare(&stego);
+
+            assert!(
+                distance.level_matches(),
+                "the stego of a level-{level} container must declare its class"
+            );
+            assert!(distance.window_matches());
+            assert!(distance.header_matches());
+        }
+    }
+
+    /// A container filtered one way throughout is imitated the same way.
+    ///
+    /// The more informative half of the imitation. An encoder that fixes its
+    /// filter — `Up` is what the fastest settings of several encoders use —
+    /// leaves a histogram with a single bar, and a stego written adaptively
+    /// against it would not.
+    #[test]
+    fn the_stego_filters_the_way_its_container_did() {
+        let noisy = noisy_container(200, ColorSpace::Rgb8);
+
+        for (filter, code) in [
+            (Filter::Up, 2u8),
+            (Filter::Sub, 1),
+            (Filter::Paeth, 4),
+            (Filter::NoFilter, 0),
+        ] {
+            let mut encoded: Vec<u8> = Vec::new();
+            {
+                let mut encoder = Encoder::new(&mut encoded, 200, 200);
+                encoder.set_color(ColorType::Rgb);
+                encoder.set_depth(BitDepth::Eight);
+                encoder.set_filter(filter);
+                let mut writer = encoder.write_header().expect("the fixture must encode");
+                writer
+                    .write_image_data(noisy.pixels())
+                    .expect("the fixture must encode");
+                writer.finish().expect("the fixture must encode");
+            }
+
+            let envelope = PngEnvelope::read(&encoded);
+            assert_eq!(
+                envelope.deflate_profile().filters().dominant(),
+                Some((code, 1.0)),
+                "the fixture must filter every row with {filter:?}"
+            );
+
+            let image = ImageBuffer::with_envelope(
+                noisy.pixels().to_vec(),
+                200,
+                200,
+                ColorSpace::Rgb8,
+                envelope,
+            );
+
+            let stego = written_profile(&image);
+
+            assert_eq!(
+                stego.filters().dominant(),
+                Some((code, 1.0)),
+                "a container filtered with {filter:?} must be imitated"
+            );
+            assert_eq!(
+                image
+                    .envelope()
+                    .deflate_profile()
+                    .compare(&stego)
+                    .filter_distance(),
+                0.0
+            );
+        }
+    }
+
+    /// A container filtered adaptively is imitated adaptively, not with the
+    /// filter that happened to win most of its rows.
+    #[test]
+    fn a_mixed_heuristic_is_not_collapsed_into_one_filter() {
+        // Alternating horizontal and vertical blocks with noise: forces the
+        // encoder to choose different filters for different rows.
+        let side = 200usize;
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let pixels: Vec<u8> = (0..side * side * 3)
+            .map(|offset| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let row = offset / (side * 3);
+                let col = (offset % (side * 3)) / 3;
+                let pattern = if (row / 20) % 2 == 0 { row } else { col };
+                (pattern as u8).wrapping_add((state >> 56) as u8)
+            })
+            .collect();
+
+        let mut encoded: Vec<u8> = Vec::new();
+        {
+            let mut encoder = Encoder::new(&mut encoded, side as u32, side as u32);
+            encoder.set_color(ColorType::Rgb);
+            encoder.set_depth(BitDepth::Eight);
+            encoder.set_filter(Filter::Adaptive);
+            let mut writer = encoder.write_header().expect("the fixture must encode");
+            writer
+                .write_image_data(&pixels)
+                .expect("the fixture must encode");
+            writer.finish().expect("the fixture must encode");
+        }
+
+        let envelope = PngEnvelope::read(&encoded);
+        let container = envelope.deflate_profile().filters();
+        assert!(
+            container
+                .dominant()
+                .is_some_and(|(_, share)| share < FIXED_FILTER_SHARE),
+            "the fixture must filter its rows in more than one way: {container}"
+        );
+
+        let image = ImageBuffer::with_envelope(
+            pixels.clone(),
+            side as u32,
+            side as u32,
+            ColorSpace::Rgb8,
+            envelope,
+        );
+
+        let stego = written_profile(&image);
+
+        // The same samples through the same heuristic: the histograms coincide
+        // exactly, which a fixed filter could not have produced.
+        assert_eq!(
+            image
+                .envelope()
+                .deflate_profile()
+                .compare(&stego)
+                .filter_distance(),
+            0.0
+        );
+        assert!(stego
+            .filters()
+            .dominant()
+            .is_some_and(|(_, share)| share < FIXED_FILTER_SHARE));
+    }
+
+    /// Matching the container's compression does not move a single sample.
+    ///
+    /// The first thing to check and the one that makes the rest worth having: a
+    /// stego image is a set of samples, and how they are packed into a file must
+    /// not change which ones they are. Every layout, and the 16-bit one in
+    /// particular, where the writer has to reorder bytes on the way out.
+    #[test]
+    fn the_samples_do_not_depend_on_how_they_are_compressed() {
+        for color_space in [
+            ColorSpace::Rgb8,
+            ColorSpace::Rgba8,
+            ColorSpace::Luma8,
+            ColorSpace::Rgb16,
+        ] {
+            let samples = noisy_container(60, color_space).pixels().to_vec();
+
+            let mut written: Vec<Vec<u8>> = Vec::new();
+            for level in [1u8, 6, 9] {
+                for filter in [Filter::NoFilter, Filter::Up, Filter::Adaptive] {
+                    // A container whose envelope declares the settings under
+                    // test, reached the way a real one is: written, then read.
+                    let mut encoded: Vec<u8> = Vec::new();
+                    {
+                        let (color_type, bit_depth) = png_layout(color_space);
+                        let mut encoder = Encoder::new(&mut encoded, 60, 60);
+                        encoder.set_color(color_type);
+                        encoder.set_depth(bit_depth);
+                        encoder.set_deflate_compression(DeflateCompression::Level(level));
+                        encoder.set_filter(filter);
+                        let mut writer = encoder.write_header().expect("the fixture must encode");
+                        writer
+                            .write_image_data(
+                                big_endian_samples(&ImageBuffer::new(
+                                    samples.clone(),
+                                    60,
+                                    60,
+                                    color_space,
+                                ))
+                                .as_ref(),
+                            )
+                            .expect("the fixture must encode");
+                        writer.finish().expect("the fixture must encode");
+                    }
+
+                    let image = ImageBuffer::with_envelope(
+                        samples.clone(),
+                        60,
+                        60,
+                        color_space,
+                        PngEnvelope::read(&encoded),
+                    );
+
+                    let file = NamedTempFile::new().expect("temporary stego file");
+                    write_png(&image, file.path()).expect("the container must be writable");
+
+                    let bytes =
+                        std::fs::read(file.path()).expect("the written file must be readable");
+                    let decoded = image::load_from_memory_with_format(&bytes, ImageFormat::Png)
+                        .expect("the written png must decode");
+
+                    let recovered: Vec<u8> = match color_space {
+                        ColorSpace::Rgb8 => decoded.into_rgb8().into_raw(),
+                        ColorSpace::Rgba8 => decoded.into_rgba8().into_raw(),
+                        ColorSpace::Luma8 => decoded.into_luma8().into_raw(),
+                        ColorSpace::Rgb16 => decoded
+                            .into_rgb16()
+                            .into_raw()
+                            .into_iter()
+                            .flat_map(u16::to_le_bytes)
+                            .collect(),
+                    };
+
+                    assert_eq!(
+                        recovered, samples,
+                        "a {color_space:?} container at level {level} with {filter:?} must decode \
+                         to the samples it was written from"
+                    );
+                    written.push(recovered);
+                }
+            }
+
+            // And every one of those files decoded to the same thing.
+            assert!(written.windows(2).all(|pair| pair[0] == pair[1]));
+        }
+    }
+
+    /// The level class of a class the format cannot hold falls back to the
+    /// default, and every class maps to a level that declares it back.
+    #[test]
+    fn every_level_class_maps_to_a_level_that_declares_it() {
+        assert_eq!(deflate_level_for_class(0), 1);
+        assert_eq!(deflate_level_for_class(1), 3);
+        assert_eq!(deflate_level_for_class(2), 6);
+        assert_eq!(deflate_level_for_class(3), 9);
+        // Two bits cannot hold a four, so nothing else can arrive; the default
+        // class is what an unreadable one is treated as.
+        assert_eq!(deflate_level_for_class(9), 6);
     }
 
     /// A buffer that does not match the geometry it claims is refused rather

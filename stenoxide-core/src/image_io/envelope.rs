@@ -24,6 +24,12 @@
 //!   whole image as a single `IDAT` produces a file that can be told apart from
 //!   almost everything else with a hex viewer.
 //!
+//! A third property gives it away to anybody willing to look one level deeper:
+//! **how the pixel stream was compressed**. Two encoders asked for the same
+//! nominal level do not produce the same deflate stream, and the parameters they
+//! declare are readable without decompressing anything. That layer lives in
+//! [`crate::image_io::deflate`] and is carried here alongside the other two.
+//!
 //! A [`PngEnvelope`] is what a container's own wrapper looked like, kept
 //! alongside its samples so that the file written back out can be shaped like
 //! the file that was read.
@@ -62,6 +68,8 @@
 //! that used to be accepted stop being accepted.
 
 use std::collections::HashMap;
+
+use crate::image_io::deflate::{self, DeflateProfile};
 
 /// Bytes of the PNG signature that precede the first chunk.
 pub(crate) const SIGNATURE_LEN: usize = 8;
@@ -226,6 +234,8 @@ pub struct PngEnvelope {
     idat_chunk_count: usize,
     /// Ancillary chunks that were seen and will not be reproduced.
     discarded_chunks: usize,
+    /// How the pixel stream itself was compressed.
+    deflate: DeflateProfile,
 }
 
 impl PngEnvelope {
@@ -286,6 +296,7 @@ impl PngEnvelope {
             idat_chunk_size: DEFAULT_IDAT_CHUNK_SIZE,
             idat_chunk_count: 0,
             discarded_chunks: 0,
+            deflate: DeflateProfile::synthesised(),
         }
     }
 
@@ -302,9 +313,11 @@ impl PngEnvelope {
             idat_chunk_size: DEFAULT_IDAT_CHUNK_SIZE,
             idat_chunk_count: 0,
             discarded_chunks: 0,
+            deflate: DeflateProfile::default(),
         };
 
-        let mut idat_lengths: Vec<usize> = Vec::new();
+        let mut idat: Vec<&[u8]> = Vec::new();
+        let mut header: Option<&[u8]> = None;
         let mut offset = SIGNATURE_LEN;
 
         while let Some((code, data, next)) = read_chunk(bytes, offset) {
@@ -312,11 +325,18 @@ impl PngEnvelope {
 
             match &code {
                 b"IEND" => break,
-                b"IDAT" => idat_lengths.push(data.len()),
-                _ => envelope.record(code, data, idat_lengths.is_empty()),
+                b"IDAT" => idat.push(data),
+                b"IHDR" => header = Some(data),
+                _ => envelope.record(code, data, idat.is_empty()),
             }
         }
 
+        // The stream is profiled before the lengths are collapsed into a split:
+        // the walk needs the payloads themselves, and this is the last place
+        // that still holds them.
+        envelope.deflate = deflate::read_profile(header, &idat);
+
+        let idat_lengths: Vec<usize> = idat.iter().map(|piece| piece.len()).collect();
         envelope.idat_chunk_count = idat_lengths.len();
         if let Some(size) = dominant_length(&idat_lengths) {
             if (MIN_IDAT_CHUNK_SIZE..=MAX_IDAT_CHUNK_SIZE).contains(&size) {
@@ -385,6 +405,14 @@ impl PngEnvelope {
     /// from the file, and most of it is the metadata that is dropped on purpose.
     pub fn discarded_chunks(&self) -> usize {
         self.discarded_chunks
+    }
+
+    /// How the pixel stream of the container was compressed.
+    ///
+    /// The third layer of the file's fingerprint, and the one the writer uses to
+    /// configure its own encoder; see [`crate::image_io::deflate`].
+    pub fn deflate_profile(&self) -> &DeflateProfile {
+        &self.deflate
     }
 }
 

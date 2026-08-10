@@ -43,6 +43,13 @@ image = "0.25"
 # through the one-shot encoder above, which is what makes the file layout ours
 # to choose.
 png = "0.18"
+# Already in the tree as well: `png` compresses through it, so the lock file
+# pins it either way and promoting it adds nothing to what is compiled. It is
+# taken with its default backend, which is the one `png` was already using, so
+# nothing else in the process compresses differently for its being named here.
+# What it buys is the inflater that reads the scanline filters of a container
+# back out, which is the only part of a deflate stream worth imitating.
+flate2 = "1.1"
 zstd = "0.13"
 argon2 = "0.5"
 hkdf = "0.13"

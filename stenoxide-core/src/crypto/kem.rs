@@ -381,6 +381,9 @@ impl RecipientKey {
 /// key type in this crate does not.
 pub struct Identity(XWingDecapsulationKey);
 
+// The only field is an `XWingDecapsulationKey`, which wipes its secret material.
+impl zeroize::ZeroizeOnDrop for Identity {}
+
 impl Identity {
     /// Draws a fresh key pair from the system random number generator.
     ///

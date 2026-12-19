@@ -67,7 +67,7 @@ use rand::{SeedableRng, TryRng};
 use sha3::{Digest, Sha3_256};
 use shake::{ExtendableOutput, Shake256, XofReader};
 use x25519_dalek::{PublicKey, StaticSecret};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// Bytes of a serialised X-Wing encapsulation key.
 pub const ENCAPSULATION_KEY_BYTES: usize = 1216;
@@ -254,6 +254,13 @@ pub struct XWingDecapsulationKey {
     lattice_public: EncapsulationKey,
 }
 
+// Every secret field wipes itself on drop: `seed` is `Zeroizing`, the lattice key
+// wipes through the `zeroize` feature of `ml-kem`, and `StaticSecret` through the
+// default `zeroize` feature of `x25519-dalek`. The remaining fields are public
+// keys. The tests below assert the bound on the two dependency types, so a
+// feature change that dropped either wipe stops this impl from compiling.
+impl ZeroizeOnDrop for XWingDecapsulationKey {}
+
 impl XWingDecapsulationKey {
     /// Draws a fresh key pair from the system random number generator.
     ///
@@ -429,6 +436,16 @@ mod tests {
 
     use super::*;
     use std::convert::Infallible;
+
+    /// Compile-time proof that every secret field wipes itself on drop.
+    #[test]
+    fn secret_material_is_wiped_on_drop() {
+        fn assert_wipes<T: ZeroizeOnDrop>() {}
+        assert_wipes::<MlKemDecapsulationKey>();
+        assert_wipes::<StaticSecret>();
+        assert_wipes::<XWingDecapsulationKey>();
+        assert_wipes::<crate::crypto::kem::Identity>();
+    }
 
     /// A secret established by one side is recovered by the other.
     #[test]

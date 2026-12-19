@@ -32,8 +32,8 @@ const INFO_NONCE: &[u8] = b"STENOXIDE-v1-nonce";
 /// Domain separator for the seed of the Syndrome-Trellis Codes permutation.
 const INFO_STC_SEED: &[u8] = b"STENOXIDE-v1-stc-seed";
 
-/// Domain separator for the master key an ML-KEM-1024 shared secret stands in
-/// for.
+/// Domain separator for the master key a key-encapsulation shared secret stands
+/// in for.
 ///
 /// The three separators above keep the subkeys of one master key apart from
 /// each other. This one keeps two *sources* of a master key apart: a password
@@ -45,13 +45,15 @@ const INFO_STC_SEED: &[u8] = b"STENOXIDE-v1-stc-seed";
 /// a construction that relies on two 256-bit values never colliding when it
 /// could simply not rely on it is one nobody can audit in a sentence.
 ///
-/// It is versioned like the others: the day this crate encapsulates to
-/// something other than ML-KEM-1024, that scheme gets its own separator rather
-/// than inheriting this one.
+/// It is versioned like the others. The string still names ML-KEM-1024, the
+/// scheme that first used it, and is kept verbatim because it is an opaque label
+/// whose bytes feed the derivation: renaming it would change every key derived
+/// from a shared secret. A future exchange that is not X-Wing should get its own
+/// separator rather than inheriting this one.
 #[cfg(feature = "pqc")]
 const INFO_KEM_MASTER_KEY: &[u8] = b"STENOXIDE-v1-mlkem1024-master-key";
 
-/// Length of an ML-KEM-1024 shared secret, in bytes.
+/// Length of a key-encapsulation shared secret, in bytes.
 #[cfg(feature = "pqc")]
 const SHARED_SECRET_LEN: usize = 32;
 
@@ -160,7 +162,7 @@ pub fn expand_master_key(mk: &MasterKey) -> Result<DerivedKeys, ExpandError> {
     Ok(keys)
 }
 
-/// The secret ML-KEM-1024 establishes between a sender and a recipient.
+/// The secret a key encapsulation establishes between a sender and a recipient.
 ///
 /// The buffer is wiped when the value is dropped. Like [`MasterKey`] it
 /// implements neither [`Clone`], [`Copy`] nor [`Debug`], and there is no

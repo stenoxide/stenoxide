@@ -102,7 +102,7 @@ pub enum EmbeddingMode {
     /// ciphertext and its tag is embedded.
     #[default]
     Symmetric,
-    /// The message key is encapsulated to the recipient's ML-KEM-1024 public
+    /// The message key is encapsulated to the recipient's X-Wing public
     /// key, and the resulting ciphertext is embedded with the payload.
     #[cfg(feature = "pqc")]
     AsymmetricPqc,

@@ -517,7 +517,7 @@ rule.
 
 `embed --recipient` writes the key encapsulation into a region whose positions
 are derived from the container and the recipient's public key. Anybody holding
-that public key can recompute them, which hands a steganalyst roughly twelve
+that public key can recompute them, which hands a steganalyst roughly nine
 thousand bit positions known to carry payload. Nothing is decrypted by this —
 the encapsulation is indistinguishable from random — but a test aimed at known
 positions is far stronger than one spread across the whole image. Treat this
@@ -532,6 +532,6 @@ somebody who already holds the image. Pick something you and the receiver will
 both remember rather than something strong; a label neither of you can reproduce
 loses the message, and a strong one buys nothing a weak one does not.
 
-A capacity note that follows from the above: a container carries 1568 bytes less
+A capacity note that follows from the above: a container carries 1120 bytes less
 under `--recipient` than `scan` reports for it. The refusal for an oversized
 payload says so, and `embed` warns before it asks for anything.

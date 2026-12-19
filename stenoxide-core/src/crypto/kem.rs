@@ -869,7 +869,7 @@ mod tests {
         );
     }
 
-    /// A public key file is one pasteable line of the size ML-KEM-1024 asks
+    /// A public key file is one pasteable line of the size X-Wing asks
     /// for.
     #[test]
     fn a_public_key_file_is_one_line() {

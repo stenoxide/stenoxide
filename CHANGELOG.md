@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.31.2] - 2026-08-10
+
+### Features
+- **pipeline**: public-key embedding with a publicly seeded key transport region — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **cli**: report the file envelope of each container in scan — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **core**: split a payload across several containers — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **cli**: embed into and extract from a set of containers — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **pipeline**: match the container's deflate parameters and filter strategy — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **image-io**: accept lossless TIFF and WebP containers — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- **core**: share a payload with a k-of-n threshold scheme — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+
+### Other Changes
+- ignore assistant tooling written into the working tree — [@adrian-cancio](https://github.com/adrian-cancio) ([`8d4aadf`](https://github.com/stenoxide/stenoxide/commit/8d4aadf3d14f5e3158570c974270644f5cdd86e7))
+- run the stable suite and coverage gate in release (#42) — [@adrian-cancio](https://github.com/adrian-cancio) ([`bcefe26`](https://github.com/stenoxide/stenoxide/commit/bcefe26889a61f12a2413974fa275f1010456dc3))
+
 ## [3.24.3] - 2026-08-05
 
 ### Features

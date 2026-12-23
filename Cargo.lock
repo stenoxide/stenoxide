@@ -1600,7 +1600,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stenoxide-cli"
-version = "3.24.3"
+version = "3.31.2"
 dependencies = [
  "clap",
  "clap_complete",
@@ -1615,7 +1615,7 @@ dependencies = [
 
 [[package]]
 name = "stenoxide-core"
-version = "3.24.3"
+version = "3.31.2"
 dependencies = [
  "argon2",
  "cc",

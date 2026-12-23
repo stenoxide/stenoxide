@@ -213,9 +213,8 @@ mod tests {
         // The histogram, pair by pair. Overwriting the bit would empty one half
         // of every pair into the other; a conditioned draw leaves the pair
         // populated as the cover distribution populates it.
-        let count = |samples: &[u8], value: u8| {
-            samples.iter().filter(|&&sample| sample == value).count()
-        };
+        let count =
+            |samples: &[u8], value: u8| samples.iter().filter(|&&sample| sample == value).count();
         for value in 120..=136u8 {
             let free_count = count(&free, value) as f64;
             let conditioned_count = count(&conditioned, value) as f64;

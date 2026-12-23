@@ -382,7 +382,10 @@ pub fn probe_geometry(path: &Path) -> Result<ImageGeometry, ValidationError> {
 }
 
 /// The geometry of a PNG from its first thirty-three bytes.
-fn probe_png_geometry(header: &[u8; PNG_HEADER_LEN], filled: usize) -> Result<ImageGeometry, ValidationError> {
+fn probe_png_geometry(
+    header: &[u8; PNG_HEADER_LEN],
+    filled: usize,
+) -> Result<ImageGeometry, ValidationError> {
     if filled < PNG_HEADER_LEN {
         return Err(ValidationError::NotPng);
     }
@@ -586,7 +589,8 @@ fn decode_webp(bytes: Vec<u8>) -> Result<DecodedImage, ValidationError> {
         ColorSpace::Rgb8
     };
 
-    let mut pixels = vec![0u8; (width as usize) * (height as usize) * color_space.bytes_per_pixel()];
+    let mut pixels =
+        vec![0u8; (width as usize) * (height as usize) * color_space.bytes_per_pixel()];
     webp_decoder
         .read_image(&mut pixels)
         .map_err(|err| ValidationError::DecodingError(err.to_string()))?;
@@ -746,16 +750,14 @@ mod tests {
         let mut tiff_le = vec![0x49, 0x49, 0x2A, 0x00];
         tiff_le.extend_from_slice(&[0; 16]);
         assert!(matches!(
-            validate_magic_bytes(RawBytes(tiff_le))
-                .map(|f| f.format),
+            validate_magic_bytes(RawBytes(tiff_le)).map(|f| f.format),
             Ok(ContainerFormat::Tiff)
         ));
 
         let mut tiff_be = vec![0x4D, 0x4D, 0x00, 0x2A];
         tiff_be.extend_from_slice(&[0; 16]);
         assert!(matches!(
-            validate_magic_bytes(RawBytes(tiff_be))
-                .map(|f| f.format),
+            validate_magic_bytes(RawBytes(tiff_be)).map(|f| f.format),
             Ok(ContainerFormat::Tiff)
         ));
     }
@@ -832,12 +834,7 @@ mod tests {
             let sink = std::fs::File::create(file.path()).expect("tiff file is creatable");
             let mut writer = std::io::BufWriter::new(sink);
             image::codecs::tiff::TiffEncoder::new(&mut writer)
-                .write_image(
-                    &pixels,
-                    SIDE,
-                    SIDE,
-                    image::ExtendedColorType::Rgb8,
-                )
+                .write_image(&pixels, SIDE, SIDE, image::ExtendedColorType::Rgb8)
                 .expect("a flat tiff must be writable");
         }
 
@@ -936,7 +933,8 @@ mod tests {
 
     /// The probe applies the same format gate as the full path.
     #[test]
-    fn the_probe_refuses_what_the_loader_refuses() {        let scratch = NamedTempFile::new().expect("temporary file");
+    fn the_probe_refuses_what_the_loader_refuses() {
+        let scratch = NamedTempFile::new().expect("temporary file");
 
         std::fs::write(
             scratch.path(),

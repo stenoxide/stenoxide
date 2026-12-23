@@ -186,10 +186,7 @@ pub(crate) fn set_identifier(compressed: &[u8]) -> [u8; SET_ID_BYTES] {
 /// Returns [`SplitError::UnsupportedCount`] when `parts` is zero or above
 /// [`MAX_FRAGMENTS`].
 #[cfg(test)]
-pub(crate) fn split_payload(
-    compressed: &[u8],
-    parts: usize,
-) -> Result<Vec<Fragment>, SplitError> {
+pub(crate) fn split_payload(compressed: &[u8], parts: usize) -> Result<Vec<Fragment>, SplitError> {
     if parts == 0 || parts > MAX_FRAGMENTS {
         return Err(SplitError::UnsupportedCount);
     }
@@ -481,7 +478,11 @@ mod tests {
             assert_eq!(fragments.len(), parts);
 
             let recovered = reassemble_payload(&fragments).expect("a complete set reassembles");
-            assert_eq!(recovered.as_slice(), original.as_slice(), "at {parts} parts");
+            assert_eq!(
+                recovered.as_slice(),
+                original.as_slice(),
+                "at {parts} parts"
+            );
         }
     }
 
@@ -544,7 +545,10 @@ mod tests {
             assert_eq!(fragment[1], 3);
             assert_eq!(u16::from_be_bytes([fragment[2], fragment[3]]), index as u16);
             // Every fragment of one message agrees on the identifier.
-            assert_eq!(&fragment[4..FRAGMENT_HEADER_BYTES], &fragments[0][4..FRAGMENT_HEADER_BYTES]);
+            assert_eq!(
+                &fragment[4..FRAGMENT_HEADER_BYTES],
+                &fragments[0][4..FRAGMENT_HEADER_BYTES]
+            );
         }
     }
 
@@ -648,10 +652,7 @@ mod tests {
     fn an_empty_set_is_refused() {
         let nothing: Vec<Vec<u8>> = Vec::new();
 
-        assert_eq!(
-            reassemble_payload(&nothing),
-            Err(SplitError::IncompleteSet)
-        );
+        assert_eq!(reassemble_payload(&nothing), Err(SplitError::IncompleteSet));
     }
 
     /// A count the header cannot express is refused before anything is cut.
@@ -678,8 +679,7 @@ mod tests {
         let original = message(1_000);
         let allowances = [800usize, 100, 100];
 
-        let fragments =
-            split_payload_weighted(&original, &allowances).expect("the set has room");
+        let fragments = split_payload_weighted(&original, &allowances).expect("the set has room");
 
         let bodies: Vec<usize> = fragments
             .iter()
@@ -716,8 +716,8 @@ mod tests {
                 vec![500usize, 500, 1],
             ] {
                 let original = message(length);
-                let fragments = split_payload_weighted(&original, &allowances)
-                    .expect("the set has room");
+                let fragments =
+                    split_payload_weighted(&original, &allowances).expect("the set has room");
 
                 let carried: usize = fragments
                     .iter()
@@ -729,8 +729,7 @@ mod tests {
                     "{length} bytes over {allowances:?} lost or invented bytes"
                 );
 
-                let recovered =
-                    reassemble_payload(&fragments).expect("a complete set reassembles");
+                let recovered = reassemble_payload(&fragments).expect("a complete set reassembles");
                 assert_eq!(recovered.as_slice(), original.as_slice());
             }
         }

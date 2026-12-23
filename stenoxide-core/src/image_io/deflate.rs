@@ -739,7 +739,10 @@ mod tests {
         assert_eq!(profile.header(), None);
 
         // No pixel stream whatsoever.
-        assert_eq!(read_profile(Some(&ihdr(10, 3, 0)), &[]), DeflateProfile::default());
+        assert_eq!(
+            read_profile(Some(&ihdr(10, 3, 0)), &[]),
+            DeflateProfile::default()
+        );
     }
 
     /// A filter byte the format does not define ends the walk where it is.

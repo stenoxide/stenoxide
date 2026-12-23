@@ -301,7 +301,10 @@ pub fn run(args: &ScanArgs) -> Result<(), String> {
         Some((salt, examined.entry.path.display().to_string()))
     }));
 
-    let entries: Vec<Entry> = examined.into_iter().map(|examined| examined.entry).collect();
+    let entries: Vec<Entry> = examined
+        .into_iter()
+        .map(|examined| examined.entry)
+        .collect();
 
     let report = if args.json {
         // Always complete, whatever `--all` says. That flag exists to keep a
@@ -919,8 +922,11 @@ fn render_envelopes(envelopes: &[(String, EnvelopeFacts)]) -> String {
     let name_width = column_width("", envelopes.iter().map(|(name, _)| name.as_str()));
 
     let mut section = String::new();
-    let _ = writeln!(section, "
-{ENVELOPE_HEADING}");
+    let _ = writeln!(
+        section,
+        "
+{ENVELOPE_HEADING}"
+    );
 
     for (name, facts) in envelopes {
         let EnvelopeFacts {
@@ -1579,7 +1585,12 @@ mod tests {
 
         assert_eq!(
             order,
-            ["b-usable.png", "d-usable.png", "a-rejected.png", "c-rejected.png"],
+            [
+                "b-usable.png",
+                "d-usable.png",
+                "a-rejected.png",
+                "c-rejected.png"
+            ],
             "got: {rendered}"
         );
     }
@@ -1621,7 +1632,10 @@ mod tests {
         // Nothing usable: no capacity is listed, so neither the asterisk nor the
         // note it belongs to appears at all.
         let only_rejected = render_listing(".", &[rejected()], &[], true);
-        assert!(only_rejected.contains(REASON_HEADING), "got: {only_rejected}");
+        assert!(
+            only_rejected.contains(REASON_HEADING),
+            "got: {only_rejected}"
+        );
         assert!(!only_rejected.contains('*'), "got: {only_rejected}");
         assert!(only_rejected.contains(PATH_HEADING), "got: {only_rejected}");
     }
@@ -1931,8 +1945,7 @@ mod tests {
         );
 
         let positions = |document: &str| {
-            ["\"valid\"", "\"invalid\"", "\"summary\"", "\"scanned\""]
-                .map(|key| document.find(key))
+            ["\"valid\"", "\"invalid\"", "\"summary\"", "\"scanned\""].map(|key| document.find(key))
         };
         assert_eq!(
             positions(&quiet),

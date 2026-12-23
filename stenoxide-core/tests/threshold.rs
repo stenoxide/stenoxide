@@ -91,7 +91,10 @@ fn any_k_of_n_photographs_recover_the_message() {
         let outputs = output_set(directory.path(), n);
         let set = pairs(&covers, &outputs);
 
-        let message = format!("any {k} of these {n} photographs, and {} may be lost", n - k);
+        let message = format!(
+            "any {k} of these {n} photographs, and {} may be lost",
+            n - k
+        );
 
         let reports = test_pipeline()
             .embed_threshold(&set, k, secret(message.as_bytes()), secret(PASSWORD))
@@ -236,7 +239,12 @@ fn parameters_that_are_not_a_threshold_are_refused() {
 
     for threshold in [0usize, 1, 4] {
         let error = test_pipeline()
-            .embed_threshold(&set, threshold, secret(b"nothing to hide here"), secret(PASSWORD))
+            .embed_threshold(
+                &set,
+                threshold,
+                secret(b"nothing to hide here"),
+                secret(PASSWORD),
+            )
             .map(|_| ())
             .expect_err("a threshold of {threshold} out of three is not a threshold");
 
@@ -249,7 +257,11 @@ fn parameters_that_are_not_a_threshold_are_refused() {
     // Nothing was written: the parameters are judged before any container is
     // read, so a refused call leaves no half-finished set behind.
     for output in &outputs {
-        assert!(!output.exists(), "{} must not have been written", output.display());
+        assert!(
+            !output.exists(),
+            "{} must not have been written",
+            output.display()
+        );
     }
 }
 
@@ -304,7 +316,10 @@ fn a_payload_that_fits_fragmented_is_refused_with_an_explanation() {
 
             // And the sentence says why, in terms the user can act on.
             let message = error.to_string();
-            assert!(message.contains("does not add up the containers"), "{message}");
+            assert!(
+                message.contains("does not add up the containers"),
+                "{message}"
+            );
             assert!(message.contains("smallest container"), "{message}");
         }
         other => panic!("expected a threshold capacity refusal, got: {other:?}"),

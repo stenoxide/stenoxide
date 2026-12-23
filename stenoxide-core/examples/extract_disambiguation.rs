@@ -34,8 +34,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use image::RgbImage;
-use stenoxide_core::crypto::aead::{compress_and_encrypt, decrypt_and_decompress,
-                                   XChaCha20Poly1305Cipher};
+use stenoxide_core::crypto::aead::{
+    compress_and_encrypt, decrypt_and_decompress, XChaCha20Poly1305Cipher,
+};
 use stenoxide_core::crypto::expand::expand_master_key;
 use stenoxide_core::crypto::kdf::{Argon2Kdf, KeyDeriver};
 use stenoxide_core::image_io::phash::compute_stable_phash;
@@ -53,7 +54,10 @@ fn main() {
 
     let generated = dir.join("image_00.png");
     if !generated.exists() {
-        eprintln!("expected {} — run generative_stego first", generated.display());
+        eprintln!(
+            "expected {} — run generative_stego first",
+            generated.display()
+        );
         return;
     }
 
@@ -61,8 +65,10 @@ fn main() {
 
     // The generative read, which should work.
     let (ok, elapsed) = timed(|| generative_read(&generated).is_ok());
-    println!("  generative reader : {:<12} {elapsed:>8.2?}",
-             if ok { "authenticates" } else { "FAILS" });
+    println!(
+        "  generative reader : {:<12} {elapsed:>8.2?}",
+        if ok { "authenticates" } else { "FAILS" }
+    );
 
     // The trellis read, which should not. Note it is given the *right*
     // password: the point is that the construction, not the secret, is wrong.
@@ -71,8 +77,14 @@ fn main() {
             .extract(&generated, Zeroizing::new(PASSWORD.to_vec()))
             .is_ok()
     });
-    println!("  trellis reader    : {:<12} {elapsed:>8.2?}",
-             if trellis_ok { "AUTHENTICATES — BAD" } else { "refuses" });
+    println!(
+        "  trellis reader    : {:<12} {elapsed:>8.2?}",
+        if trellis_ok {
+            "AUTHENTICATES — BAD"
+        } else {
+            "refuses"
+        }
+    );
 
     println!("\nCost of the derivation both paths share");
     let (_, derivation) = timed(|| derive_only(&generated));

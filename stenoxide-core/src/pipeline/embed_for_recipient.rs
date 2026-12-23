@@ -44,7 +44,11 @@ const KEM_REGION_BITS: usize = KEM_CIPHERTEXT_BYTES * 8;
 /// recipient's public key can reproduce it. The KEM region must be
 /// ordered by this seed so the recipient can extract it without
 /// knowing the encapsulated secret.
-fn derive_public_seed(phash: &PHashSalt, recipient_pk_bytes: &[u8], label: Option<&str>) -> [u8; 32] {
+fn derive_public_seed(
+    phash: &PHashSalt,
+    recipient_pk_bytes: &[u8],
+    label: Option<&str>,
+) -> [u8; 32] {
     let mut hasher = Sha3_256::new();
     hasher.update(PUBLIC_SEED_DOMAIN);
     hasher.update(phash.as_bytes());
@@ -118,8 +122,8 @@ where
     if kem_ciphertext.len() != KEM_CIPHERTEXT_BYTES {
         return Err(PipelineError::Crypto(
             crate::crypto::aead::CryptoError::AEADError(
-                crate::crypto::aead::AEADError::AuthenticationFailed
-            )
+                crate::crypto::aead::AEADError::AuthenticationFailed,
+            ),
         ));
     }
 
@@ -137,10 +141,7 @@ where
 
     // Step 6 — check capacity in asymmetric mode
     let capacity = compute_capacity(&cost_map, EmbeddingMode::AsymmetricPqc);
-    validate_payload_fits(
-        ciphertext.len() + frame::FRAME_OVERHEAD_BYTES,
-        &capacity,
-    )?;
+    validate_payload_fits(ciphertext.len() + frame::FRAME_OVERHEAD_BYTES, &capacity)?;
 
     // Step 7 — calculate the three position regions:
     // - KEM Region: ordered by public seed
@@ -177,7 +178,11 @@ where
         .collect();
 
     // Header+Payload: remainder according to secret permutation
-    let kem_positions: std::collections::HashSet<usize> = public_permutation.iter().take(kem_positions_needed).copied().collect();
+    let kem_positions: std::collections::HashSet<usize> = public_permutation
+        .iter()
+        .take(kem_positions_needed)
+        .copied()
+        .collect();
     let remaining_positions = pixel_count - kem_positions_needed;
     let mut header_payload_cover: Vec<u8> = secret_permutation
         .iter()
@@ -202,12 +207,8 @@ where
 
     // KEM Region — uses the public seed, because the receiver does not know
     // the secret seed until *after* decapsulating the KEM ciphertext.
-    let kem_changes = stc_encode_safe(
-        &mut kem_cover,
-        &kem_costs,
-        &kem_ciphertext,
-        &kem_stc_config,
-    )?;
+    let kem_changes =
+        stc_encode_safe(&mut kem_cover, &kem_costs, &kem_ciphertext, &kem_stc_config)?;
 
     // The length header, then the payload itself
     let length_header = frame::encode_length_header(ciphertext.len()).ok_or_else(|| {
@@ -243,7 +244,11 @@ where
     // Step 10 — apply stego symbols back to the buffer
 
     // KEM Region
-    for (i, &pos) in public_permutation.iter().take(kem_positions_needed).enumerate() {
+    for (i, &pos) in public_permutation
+        .iter()
+        .take(kem_positions_needed)
+        .enumerate()
+    {
         let carrier_byte = image_buffer.pixels_mut()[pos];
         let new_lsb = kem_cover[i] & 1;
         image_buffer.pixels_mut()[pos] = (carrier_byte & !1) | new_lsb;
@@ -254,7 +259,7 @@ where
         .iter()
         .filter(|pos| !kem_positions.contains(pos))
         .take(remaining_positions)
-        .enumerate() 
+        .enumerate()
     {
         let carrier_byte = image_buffer.pixels_mut()[pos];
         let new_lsb = header_payload_cover[i] & 1;
@@ -274,9 +279,6 @@ where
     })
 }
 
-
-
-
 /// Extracts `plaintext` from the container at `stego_path` for the owner of `identity`.
 /// The same `label` used for embedding must be provided if one was used.
 pub fn extract_for_recipient<AEAD>(
@@ -284,14 +286,17 @@ pub fn extract_for_recipient<AEAD>(
     stego_path: &std::path::Path,
     identity: &crate::crypto::kem::Identity,
     label: Option<&str>,
-) -> Result<(zeroize::Zeroizing<Vec<u8>>, crate::pipeline::ExtractReport), crate::pipeline::error::PipelineError>
+) -> Result<
+    (zeroize::Zeroizing<Vec<u8>>, crate::pipeline::ExtractReport),
+    crate::pipeline::error::PipelineError,
+>
 where
     AEAD: crate::crypto::aead::AEADCipher,
 {
     let stego_image = crate::pipeline::load_and_validate(stego_path)?;
     let rejected = || {
         crate::pipeline::error::PipelineError::Crypto(crate::crypto::aead::CryptoError::AEADError(
-            crate::crypto::aead::AEADError::AuthenticationFailed
+            crate::crypto::aead::AEADError::AuthenticationFailed,
         ))
     };
 
@@ -303,29 +308,38 @@ where
     let kem_positions_needed =
         (KEM_REGION_BITS as f32 / crate::stego::stc::MAX_BPP).ceil() as usize;
 
-    let public_permutation = crate::stego::permute::generate_pixel_permutation(pixel_count, &public_seed);
+    let public_permutation =
+        crate::stego::permute::generate_pixel_permutation(pixel_count, &public_seed);
 
     let kem_cover: Vec<u8> = public_permutation
         .iter()
         .take(kem_positions_needed)
         .map(|&pos| stego_image.pixels()[pos])
         .collect();
-    
+
     let stc_config_public = crate::stego::stc::StcConfig::new(public_seed);
-    let kem_ciphertext_vec = crate::stego::stc::stc_decode_safe(&kem_cover, KEM_REGION_BITS, &stc_config_public)
-        .map_err(|_| rejected())?;
-    
+    let kem_ciphertext_vec =
+        crate::stego::stc::stc_decode_safe(&kem_cover, KEM_REGION_BITS, &stc_config_public)
+            .map_err(|_| rejected())?;
+
     if kem_ciphertext_vec.len() != crate::crypto::kem::KEM_CIPHERTEXT_BYTES {
         return Err(rejected());
     }
-    
+
     let mut kem_ciphertext = [0u8; crate::crypto::kem::KEM_CIPHERTEXT_BYTES];
     kem_ciphertext.copy_from_slice(&kem_ciphertext_vec);
 
-    let derived_keys = identity.decapsulate(&kem_ciphertext).map_err(|_| rejected())?;
+    let derived_keys = identity
+        .decapsulate(&kem_ciphertext)
+        .map_err(|_| rejected())?;
 
-    let kem_positions_set: std::collections::HashSet<usize> = public_permutation.iter().take(kem_positions_needed).copied().collect();
-    let secret_permutation = crate::stego::permute::generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
+    let kem_positions_set: std::collections::HashSet<usize> = public_permutation
+        .iter()
+        .take(kem_positions_needed)
+        .copied()
+        .collect();
+    let secret_permutation =
+        crate::stego::permute::generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
     let remaining_positions = pixel_count - kem_positions_needed;
     let header_payload_cover: Vec<u8> = secret_permutation
         .iter()
@@ -335,24 +349,34 @@ where
         .collect();
 
     let stc_config_secret = crate::stego::stc::StcConfig::new(*derived_keys.stc_seed());
-    let (header_region, payload_region) = crate::pipeline::frame::split_regions(&header_payload_cover);
-    
-    let header = crate::stego::stc::stc_decode_safe(header_region, crate::pipeline::frame::LENGTH_HEADER_BITS, &stc_config_secret).map_err(|_| rejected())?;
+    let (header_region, payload_region) =
+        crate::pipeline::frame::split_regions(&header_payload_cover);
+
+    let header = crate::stego::stc::stc_decode_safe(
+        header_region,
+        crate::pipeline::frame::LENGTH_HEADER_BITS,
+        &stc_config_secret,
+    )
+    .map_err(|_| rejected())?;
     let announced = crate::pipeline::frame::decode_length_header(&header).unwrap_or(0);
-    if announced < crate::pipeline::frame::MIN_CIPHERTEXT_BYTES || announced.saturating_mul(8) > stc_config_secret.capacity_bits(payload_region.len()) {
+    if announced < crate::pipeline::frame::MIN_CIPHERTEXT_BYTES
+        || announced.saturating_mul(8) > stc_config_secret.capacity_bits(payload_region.len())
+    {
         return Err(rejected());
     }
-    
+
     let ciphertext = zeroize::Zeroizing::new(
-        crate::stego::stc::stc_decode_safe(payload_region, announced * 8, &stc_config_secret).map_err(|_| rejected())?
+        crate::stego::stc::stc_decode_safe(payload_region, announced * 8, &stc_config_secret)
+            .map_err(|_| rejected())?,
     );
-    
+
     let plaintext = crate::crypto::aead::decrypt_and_decompress(
         ciphertext.as_slice(),
         derived_keys.enc_key(),
         derived_keys.nonce(),
         aead,
-    ).map_err(|_| rejected())?;
+    )
+    .map_err(|_| rejected())?;
 
     Ok((
         plaintext,

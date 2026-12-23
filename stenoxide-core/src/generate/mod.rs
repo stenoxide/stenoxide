@@ -71,7 +71,7 @@
 //! # Building for a recipient instead of for a password
 //!
 //! Behind the `pqc` feature, [`generate_container_for_recipient`] builds the
-//! same container against an ML-KEM-1024 public key, with no password on either
+//! same container against an X-Wing public key, with no password on either
 //! side. It is **experimental**: the layout it writes is not a settled format
 //! and no default build offers it. Compile it in with
 //! `cargo build --features pqc` on this crate, or `--features pqc` on
@@ -85,7 +85,7 @@
 //!   image, and the whole candidate search happens *after* the key already
 //!   exists — no draft is rendered, because a draft exists only to pin down a
 //!   perceptual hash nothing is derived from here.
-//! - **1568 bytes of the container are spent on the encapsulation**, which
+//! - **1120 bytes of the container are spent on the encapsulation**, which
 //!   travels at the head of the carrier so that a receiver can read it knowing
 //!   nothing. The capacity the caller is told, and the capacity a payload is
 //!   judged against, are both lower by exactly that much.
@@ -124,9 +124,9 @@ use crate::crypto::aead::{
     STENOXIDE_AAD,
 };
 use crate::crypto::expand::{expand_master_key, DerivedKeys, ExpandError};
+use crate::crypto::kdf::{Argon2Kdf, KdfError, KeyDeriver};
 #[cfg(feature = "pqc")]
 use crate::crypto::kem::{KemError, RecipientKey};
-use crate::crypto::kdf::{Argon2Kdf, KdfError, KeyDeriver};
 use crate::image_io::buffer::{ColorSpace, CoverSource, ImageBuffer};
 use crate::image_io::jpeg_detect::detect_jpeg_artifacts;
 use crate::image_io::phash::compute_stable_phash;
@@ -1138,15 +1138,15 @@ mod tests {
     /// Building for a recipient costs the container exactly the encapsulation.
     ///
     /// The figure a user is quoted and the figure a payload is judged against
-    /// are the same figure, and it drops by the 1568 bytes the sizer says key
-    /// transport costs — not by a number this module decided for itself. A user
+    /// are the same figure, and it drops by exactly what the sizer says key
+    /// transport costs - not by a number this module decided for itself. A user
     /// told 1.45 MB and refused at 1.44 MB is a user who cannot act on either
     /// number.
     #[cfg(feature = "pqc")]
     #[test]
     fn building_for_a_recipient_costs_the_encapsulation_and_nothing_else() {
         let overhead = ASYMMETRIC_MODE.key_transport_overhead_bytes();
-        assert_eq!(overhead, 1_568);
+        assert_eq!(overhead, crate::crypto::kem::KEM_CIPHERTEXT_BYTES);
 
         for dimensions in [
             ContainerDimensions::default(),
@@ -1235,7 +1235,7 @@ mod tests {
     /// The suggestion answers in the mode it was asked about.
     ///
     /// A payload that fits a container exactly in the password mode does not
-    /// fit the same container when 1568 bytes of it carry an encapsulation, and
+    /// fit the same container when 1120 bytes of it carry an encapsulation, and
     /// a suggestion that ignored the mode would name a size the very next
     /// attempt refuses.
     #[cfg(feature = "pqc")]
@@ -1371,7 +1371,10 @@ mod tests {
             .map(|_| ())
             .expect_err("a wrong key must not authenticate");
         assert!(
-            matches!(error, CryptoError::AEADError(AEADError::AuthenticationFailed)),
+            matches!(
+                error,
+                CryptoError::AEADError(AEADError::AuthenticationFailed)
+            ),
             "got: {error:?}"
         );
     }
@@ -1381,7 +1384,7 @@ mod tests {
     /// Driven at the buffer level, like its symmetric twin above: the samples
     /// are synthesised from `encapsulation || sealed`, which is exactly what a
     /// rendered container's least significant bits are in that mode. It pins
-    /// the layout PROMPT27's counterpart has to agree with, without rendering
+    /// the layout the extraction side has to agree with, without rendering
     /// four megapixels to do it.
     #[cfg(feature = "pqc")]
     #[test]
@@ -1446,7 +1449,10 @@ mod tests {
             .map(|_| ())
             .expect_err("the wrong layout must not authenticate");
         assert!(
-            matches!(error, CryptoError::AEADError(AEADError::AuthenticationFailed)),
+            matches!(
+                error,
+                CryptoError::AEADError(AEADError::AuthenticationFailed)
+            ),
             "got: {error:?}"
         );
     }
@@ -1463,7 +1469,10 @@ mod tests {
             .map(|_| ())
             .expect_err("a container with no room must be refused");
         assert!(
-            matches!(error, CryptoError::AEADError(AEADError::AuthenticationFailed)),
+            matches!(
+                error,
+                CryptoError::AEADError(AEADError::AuthenticationFailed)
+            ),
             "got: {error:?}"
         );
     }
@@ -1478,7 +1487,10 @@ mod tests {
             .expect_err("a container with no room must be refused");
 
         assert!(
-            matches!(error, CryptoError::AEADError(AEADError::AuthenticationFailed)),
+            matches!(
+                error,
+                CryptoError::AEADError(AEADError::AuthenticationFailed)
+            ),
             "got: {error:?}"
         );
     }
@@ -1524,13 +1536,15 @@ mod tests {
         assert!(
             std::error::Error::source(&GenerateError::NoUsableTexture { candidates: 1 }).is_none()
         );
-        assert!(std::error::Error::source(&GenerateError::DimensionsOutOfRange {
-            width: 1_000,
-            height: 3_000,
-            min_side: MIN_CONTAINER_SIDE,
-            max_pixels: MAX_CONTAINER_PIXELS,
-        })
-        .is_none());
+        assert!(
+            std::error::Error::source(&GenerateError::DimensionsOutOfRange {
+                width: 1_000,
+                height: 3_000,
+                min_side: MIN_CONTAINER_SIDE,
+                max_pixels: MAX_CONTAINER_PIXELS,
+            })
+            .is_none()
+        );
     }
 
     /// The seed comes from the system generator, and it produces a working one.

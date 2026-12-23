@@ -75,8 +75,24 @@ zeroize = { version = "1.9", features = ["derive"] }
 rayon = "1.12"
 rand = "0.10"
 # 0.1.x no longer builds: it pins pre-release versions of `kem`/`hybrid-array`
-# whose traits have since changed. 0.3 is the current ML-KEM release.
+# whose traits have since changed. 0.3 is the current ML-KEM release, and the
+# 768 parameter set is the lattice half of the X-Wing hybrid below.
 ml-kem = "0.3"
+# X-Wing (X25519 + ML-KEM-768) is the hybrid KEM the asymmetric mode settled
+# on, built here against the draft-10 combinable: `ml-kem` for the lattice half
+# (already in this tree) and `x25519-dalek` for the curve half. The draft's
+# seed is 32 bytes, which expands to the 64-byte ML-KEM seed and the 32-byte
+# X25519 seed this workspace stores sealed in a private key file. The
+# combinable itself is small and pinned by the draft's own test vectors.
+# `x25519-dalek` is the reference curve implementation: constant-time, widely
+# reviewed, and the same crate `rxwing` and `x-wing` build on.
+# `static_secrets` exposes `StaticSecret`, the long-lived scalar an identity
+# expands from its stored seed; without it only the ephemeral form is public.
+x25519-dalek = { version = "3.0", features = ["static_secrets"] }
+# SHAKE-256 moved out of `sha3` when the RustCrypto hashes split their
+# extendable-output functions into their own crate; it is the expansion the
+# X-Wing seed goes through.
+shake = "0.1"
 cc = "1.4"
 clap = { version = "4.6", features = ["derive"] }
 # Both are released from the `clap` repository and track the same minimum

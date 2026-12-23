@@ -222,6 +222,42 @@ way it must be a Conventional Commit, and CI rejects it if it is not.
 
 ---
 
+## Running Tests While Working
+
+The full suite takes upwards of twenty minutes: the pipeline tests embed into
+and extract from real multi-megapixel containers, and Argon2id at production
+cost is deliberately slow. Running it after every edit is not diligence, it is
+twenty minutes of nothing happening.
+
+**While working, run the narrowest thing that can tell you what you need to
+know**, in roughly this order of preference:
+
+    cargo check -p <crate> [--features <f>] [--all-targets]
+    cargo test -p <crate> --lib <module>::      # one module's unit tests
+    cargo test -p <crate> --lib                 # one crate's unit tests
+    cargo clippy --workspace --all-targets -- -D warnings
+
+A change confined to one module is answered by that module's tests. Reach for
+the whole workspace only when the change crosses crates, and even then prefer
+`--lib` first: the integration suites in `tests/` are the slow half.
+
+**Before the last commit of a piece of work**, run the full gate once:
+
+    cargo test --workspace [--features pqc]
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo fmt --all --check
+
+Anything behind a feature flag has to be checked both ways — with the feature
+and without it — because a `#[cfg]` that only compiles one way is a compile
+error waiting for whoever enables it.
+
+**Coverage is not a local concern.** The 90% line-coverage floor is a merge
+gate that runs in CI against `stable`; `cargo llvm-cov` locally costs an
+instrumented rebuild of the whole tree plus a full suite run. Write the tests
+the change deserves and let the gate do the arithmetic.
+
+---
+
 ## Code Standards
 
 These rules apply to every file you write or modify:

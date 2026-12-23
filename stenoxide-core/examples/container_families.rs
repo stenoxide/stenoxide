@@ -114,12 +114,29 @@ fn main() {
             }
         }
 
-        let shown = if verdict == "ACCEPTED" { "ACCEPTED" } else { "refused" };
-        let reason = if verdict == "ACCEPTED" { family.describe.to_string() } else { verdict };
-        println!("{:<16}{:<10}{:<44}{}", family.name, shown, truncate(&reason, 43), capacity);
+        let shown = if verdict == "ACCEPTED" {
+            "ACCEPTED"
+        } else {
+            "refused"
+        };
+        let reason = if verdict == "ACCEPTED" {
+            family.describe.to_string()
+        } else {
+            verdict
+        };
+        println!(
+            "{:<16}{:<10}{:<44}{}",
+            family.name,
+            shown,
+            truncate(&reason, 43),
+            capacity
+        );
     }
 
-    println!("\nContainers and 400x400 thumbnails in {}", out_dir.display());
+    println!(
+        "\nContainers and 400x400 thumbnails in {}",
+        out_dir.display()
+    );
 }
 
 /// Runs a candidate through the production gates, returning its capacity.
@@ -139,7 +156,12 @@ fn judge(image: &RgbImage, path: &Path) -> Result<usize, String> {
 
 /// Keeps the reported reason to the width of the table.
 fn shorten(message: &str) -> String {
-    message.split(';').next().unwrap_or(message).trim().to_string()
+    message
+        .split(';')
+        .next()
+        .unwrap_or(message)
+        .trim()
+        .to_string()
 }
 
 fn truncate(text: &str, width: usize) -> String {
@@ -187,7 +209,11 @@ fn mosaic(noise: &Noise, x: u32, y: u32) -> [f32; 3] {
         let ty = shoulder((y as f32 / cell).fract());
 
         let at = |ix: f32, iy: f32| {
-            if noise.hash(ix as i32, iy as i32, channel as i32) & 1 == 0 { 95.0 } else { -95.0 }
+            if noise.hash(ix as i32, iy as i32, channel as i32) & 1 == 0 {
+                95.0
+            } else {
+                -95.0
+            }
         };
 
         let top = at(gx, gy) * (1.0 - tx) + at(gx + 1.0, gy) * tx;
@@ -203,7 +229,8 @@ fn fbm(noise: &Noise, x: u32, y: u32) -> [f32; 3] {
     let mut out = [0.0; 3];
 
     for (channel, slot) in out.iter_mut().enumerate() {
-        *slot = 128.0 + 70.0 * noise.fbm(x as f32 / 180.0, y as f32 / 180.0, channel as i32, 5, 0.5);
+        *slot =
+            128.0 + 70.0 * noise.fbm(x as f32 / 180.0, y as f32 / 180.0, channel as i32, 5, 0.5);
     }
 
     out
@@ -253,8 +280,8 @@ fn flat_spectrum(noise: &Noise, x: u32, y: u32) -> [f32; 3] {
 
     for (channel, slot) in out.iter_mut().enumerate() {
         // Gain above one: each finer octave contributes more, not less.
-        *slot = 128.0
-            + 60.0 * noise.fbm(x as f32 / 240.0, y as f32 / 240.0, channel as i32, 6, 1.35);
+        *slot =
+            128.0 + 60.0 * noise.fbm(x as f32 / 240.0, y as f32 / 240.0, channel as i32, 6, 1.35);
     }
 
     out
@@ -288,7 +315,9 @@ struct Noise {
 
 impl Noise {
     fn new(seed: u64) -> Self {
-        Self { seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1 }
+        Self {
+            seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        }
     }
 
     /// A well-mixed integer hash of a lattice point.
@@ -319,8 +348,7 @@ impl Noise {
         let (tx, ty) = (smoothstep(x - x0), smoothstep(y - y0));
         let (ix, iy) = (x0 as i32, y0 as i32);
 
-        let top = self.signed(ix, iy, channel) * (1.0 - tx)
-            + self.signed(ix + 1, iy, channel) * tx;
+        let top = self.signed(ix, iy, channel) * (1.0 - tx) + self.signed(ix + 1, iy, channel) * tx;
         let bottom = self.signed(ix, iy + 1, channel) * (1.0 - tx)
             + self.signed(ix + 1, iy + 1, channel) * tx;
 
@@ -333,7 +361,8 @@ impl Noise {
         let (mut sum, mut amplitude, mut frequency, mut norm) = (0.0, 1.0, 1.0, 0.0);
 
         for octave in 0..octaves {
-            sum += amplitude * self.value(x * frequency, y * frequency, channel + octave as i32 * 31);
+            sum +=
+                amplitude * self.value(x * frequency, y * frequency, channel + octave as i32 * 31);
             norm += amplitude;
             amplitude *= gain;
             frequency *= 2.0;

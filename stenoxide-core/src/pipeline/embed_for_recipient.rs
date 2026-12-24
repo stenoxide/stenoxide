@@ -241,7 +241,10 @@ where
     drop(derived_keys);
     drop(secret_stc_config);
 
-    // Step 10 — apply stego symbols back to the buffer
+    // Step 10 — apply stego symbols back to the buffer. The symbols are whole
+    // samples that the coder has already moved by one level in either
+    // direction; writing only their low bit back would turn every change into
+    // LSB replacement, which classical steganalysis measures.
 
     // KEM Region
     for (i, &pos) in public_permutation
@@ -249,9 +252,7 @@ where
         .take(kem_positions_needed)
         .enumerate()
     {
-        let carrier_byte = image_buffer.pixels_mut()[pos];
-        let new_lsb = kem_cover[i] & 1;
-        image_buffer.pixels_mut()[pos] = (carrier_byte & !1) | new_lsb;
+        image_buffer.pixels_mut()[pos] = kem_cover[i];
     }
 
     // Header+Payload
@@ -261,9 +262,7 @@ where
         .take(remaining_positions)
         .enumerate()
     {
-        let carrier_byte = image_buffer.pixels_mut()[pos];
-        let new_lsb = header_payload_cover[i] & 1;
-        image_buffer.pixels_mut()[pos] = (carrier_byte & !1) | new_lsb;
+        image_buffer.pixels_mut()[pos] = header_payload_cover[i];
     }
 
     frame::write_png(&image_buffer, output_path)?;

@@ -1,0 +1,2053 @@
+{
+ "cpus": 4,
+ "samples": [
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 0,
+   "wall": 2.555329697999923,
+   "cpu": 2.984255,
+   "rss_kib": 136572
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 0,
+   "wall": 2.5446068980000973,
+   "cpu": 2.9548140000000003,
+   "rss_kib": 136608
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 0,
+   "wall": 6.868670337000026,
+   "cpu": 8.103556000000001,
+   "rss_kib": 133832
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 0,
+   "wall": 5.177681220999943,
+   "cpu": 5.979833999999999,
+   "rss_kib": 184096
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 0,
+   "wall": 1.481245127999955,
+   "cpu": 1.929174,
+   "rss_kib": 169784
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 0,
+   "wall": 1.480463642000018,
+   "cpu": 1.8758879999999998,
+   "rss_kib": 169836
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 0,
+   "wall": 1.6194922419999784,
+   "cpu": 2.0516949999999996,
+   "rss_kib": 145500
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 0,
+   "wall": 1.4792320679999875,
+   "cpu": 1.889711,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 0,
+   "wall": 0.5091943049999372,
+   "cpu": 0.538929,
+   "rss_kib": 169860
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 0,
+   "wall": 0.4991130900000371,
+   "cpu": 0.528672,
+   "rss_kib": 170084
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 0,
+   "wall": 0.640778417999968,
+   "cpu": 0.6708149999999999,
+   "rss_kib": 145612
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 0,
+   "wall": 0.523871093999901,
+   "cpu": 0.5464819999999999,
+   "rss_kib": 186284
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 0,
+   "wall": 3.8398458599999685,
+   "cpu": 10.392782,
+   "rss_kib": 81832
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 0,
+   "wall": 3.843951049000111,
+   "cpu": 10.436302999999999,
+   "rss_kib": 81968
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 0,
+   "wall": 5.015501675999985,
+   "cpu": 11.783006,
+   "rss_kib": 61296
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 0,
+   "wall": 4.396147660999986,
+   "cpu": 10.855516999999999,
+   "rss_kib": 102360
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 1,
+   "wall": 2.535748388000002,
+   "cpu": 2.962239,
+   "rss_kib": 136428
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 1,
+   "wall": 2.804628388000083,
+   "cpu": 3.230542,
+   "rss_kib": 133700
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 1,
+   "wall": 2.7441196810000292,
+   "cpu": 3.174424,
+   "rss_kib": 184232
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 1,
+   "wall": 6.005228078999949,
+   "cpu": 6.839852,
+   "rss_kib": 153120
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 1,
+   "wall": 1.470841559000064,
+   "cpu": 1.906488,
+   "rss_kib": 169888
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 1,
+   "wall": 1.618517767999947,
+   "cpu": 2.06931,
+   "rss_kib": 145524
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 1,
+   "wall": 1.4604764050000085,
+   "cpu": 1.8747159999999998,
+   "rss_kib": 268720
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 1,
+   "wall": 1.4621906539999827,
+   "cpu": 1.886719,
+   "rss_kib": 169828
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 1,
+   "wall": 0.48969935600007375,
+   "cpu": 0.519499,
+   "rss_kib": 170084
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 1,
+   "wall": 0.6190729999999576,
+   "cpu": 0.648986,
+   "rss_kib": 145604
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 1,
+   "wall": 0.5443505570000298,
+   "cpu": 0.565997,
+   "rss_kib": 186296
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 1,
+   "wall": 0.5142086749999635,
+   "cpu": 0.5440659999999999,
+   "rss_kib": 169740
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 1,
+   "wall": 3.851487200999941,
+   "cpu": 10.445168,
+   "rss_kib": 82208
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 1,
+   "wall": 4.975114808000058,
+   "cpu": 11.785264,
+   "rss_kib": 61272
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 1,
+   "wall": 4.426416420999999,
+   "cpu": 10.92703,
+   "rss_kib": 102348
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 1,
+   "wall": 3.8524736060001032,
+   "cpu": 10.440857000000001,
+   "rss_kib": 81868
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 2,
+   "wall": 2.7944185239999797,
+   "cpu": 3.2318789999999997,
+   "rss_kib": 133660
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 2,
+   "wall": 2.7188742650000677,
+   "cpu": 3.112727,
+   "rss_kib": 184228
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 2,
+   "wall": 2.5622852970000167,
+   "cpu": 2.983318,
+   "rss_kib": 136600
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 2,
+   "wall": 2.5496685269999944,
+   "cpu": 2.961265,
+   "rss_kib": 136480
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 2,
+   "wall": 1.6097539580000557,
+   "cpu": 2.051844,
+   "rss_kib": 145488
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 2,
+   "wall": 1.476829958000053,
+   "cpu": 1.899251,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 2,
+   "wall": 1.478666783000108,
+   "cpu": 1.912885,
+   "rss_kib": 169848
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 2,
+   "wall": 1.4770024690000128,
+   "cpu": 1.886873,
+   "rss_kib": 169992
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 2,
+   "wall": 0.6438218790000292,
+   "cpu": 0.674365,
+   "rss_kib": 145432
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 2,
+   "wall": 0.5312806480000063,
+   "cpu": 0.554932,
+   "rss_kib": 186284
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 2,
+   "wall": 0.5102621370000406,
+   "cpu": 0.540111,
+   "rss_kib": 169796
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 2,
+   "wall": 0.5166569279999749,
+   "cpu": 0.5484829999999999,
+   "rss_kib": 170108
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 2,
+   "wall": 5.077373994999903,
+   "cpu": 11.918797,
+   "rss_kib": 61272
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 2,
+   "wall": 4.7617224130000295,
+   "cpu": 11.663372,
+   "rss_kib": 102352
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 2,
+   "wall": 4.126332280000042,
+   "cpu": 11.162506,
+   "rss_kib": 81888
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 2,
+   "wall": 4.157172174999914,
+   "cpu": 11.338452,
+   "rss_kib": 81976
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 3,
+   "wall": 5.563670677000005,
+   "cpu": 6.4399299999999995,
+   "rss_kib": 184224
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 3,
+   "wall": 2.721554673000014,
+   "cpu": 3.18412,
+   "rss_kib": 136628
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 3,
+   "wall": 2.698491051000019,
+   "cpu": 3.210895,
+   "rss_kib": 136592
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 3,
+   "wall": 2.9094366690000015,
+   "cpu": 3.35683,
+   "rss_kib": 133656
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 3,
+   "wall": 1.5653537499999857,
+   "cpu": 2.01341,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 3,
+   "wall": 1.5119401340000422,
+   "cpu": 1.9560679999999997,
+   "rss_kib": 169584
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 3,
+   "wall": 1.5485003269999424,
+   "cpu": 1.9568649999999999,
+   "rss_kib": 169960
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 3,
+   "wall": 1.998202415000037,
+   "cpu": 2.149689,
+   "rss_kib": 145572
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 3,
+   "wall": 0.5400600130000157,
+   "cpu": 0.5644399999999999,
+   "rss_kib": 186268
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 3,
+   "wall": 0.5174217740000131,
+   "cpu": 0.549222,
+   "rss_kib": 169784
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 3,
+   "wall": 0.521248925000009,
+   "cpu": 0.549331,
+   "rss_kib": 170008
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 3,
+   "wall": 0.6438750759999721,
+   "cpu": 0.6771050000000001,
+   "rss_kib": 145588
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 3,
+   "wall": 4.566096229999971,
+   "cpu": 11.195511,
+   "rss_kib": 102352
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 3,
+   "wall": 4.00387205200002,
+   "cpu": 10.819486000000001,
+   "rss_kib": 81704
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 3,
+   "wall": 3.88826660299992,
+   "cpu": 10.566362000000002,
+   "rss_kib": 82124
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 3,
+   "wall": 5.177571833999991,
+   "cpu": 12.228908,
+   "rss_kib": 61296
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 4,
+   "wall": 2.648570737,
+   "cpu": 3.069825,
+   "rss_kib": 136576
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 4,
+   "wall": 2.612559129000033,
+   "cpu": 3.029539,
+   "rss_kib": 136200
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 4,
+   "wall": 2.828809367999952,
+   "cpu": 3.2729489999999997,
+   "rss_kib": 133764
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 4,
+   "wall": 3.876673672999914,
+   "cpu": 4.327052,
+   "rss_kib": 183548
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 4,
+   "wall": 1.5360093919999827,
+   "cpu": 1.9886259999999998,
+   "rss_kib": 169644
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 4,
+   "wall": 1.5455704500000138,
+   "cpu": 2.0047979999999996,
+   "rss_kib": 169932
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 4,
+   "wall": 1.7515809899999795,
+   "cpu": 2.193535,
+   "rss_kib": 145512
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 4,
+   "wall": 1.5658557919999794,
+   "cpu": 1.996264,
+   "rss_kib": 268708
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 4,
+   "wall": 0.5382460069999979,
+   "cpu": 0.569743,
+   "rss_kib": 169800
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 4,
+   "wall": 0.5264813549999872,
+   "cpu": 0.558829,
+   "rss_kib": 170084
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 4,
+   "wall": 0.6926505479999605,
+   "cpu": 0.722679,
+   "rss_kib": 145580
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 4,
+   "wall": 0.5403584320000618,
+   "cpu": 0.561696,
+   "rss_kib": 186276
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 4,
+   "wall": 4.019825437999998,
+   "cpu": 10.918761,
+   "rss_kib": 81856
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 4,
+   "wall": 3.982439122999949,
+   "cpu": 10.828649,
+   "rss_kib": 82308
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 4,
+   "wall": 5.254360240999972,
+   "cpu": 12.426704,
+   "rss_kib": 61316
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 4,
+   "wall": 4.630773986000008,
+   "cpu": 11.468893999999999,
+   "rss_kib": 102356
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 5,
+   "wall": 2.654675314999963,
+   "cpu": 3.10774,
+   "rss_kib": 136344
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 5,
+   "wall": 2.8373354420000396,
+   "cpu": 3.298828,
+   "rss_kib": 133812
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 5,
+   "wall": 2.8031692760000624,
+   "cpu": 3.242622,
+   "rss_kib": 184216
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 5,
+   "wall": 2.6980625389999204,
+   "cpu": 3.1458959999999996,
+   "rss_kib": 136648
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 5,
+   "wall": 1.5299917879999612,
+   "cpu": 1.992384,
+   "rss_kib": 169860
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 5,
+   "wall": 1.6918044559999998,
+   "cpu": 2.164053,
+   "rss_kib": 145612
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 5,
+   "wall": 1.666114208999943,
+   "cpu": 2.10944,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 5,
+   "wall": 1.5553361070000165,
+   "cpu": 1.999996,
+   "rss_kib": 169608
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 5,
+   "wall": 0.556547194000018,
+   "cpu": 0.602697,
+   "rss_kib": 170024
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 5,
+   "wall": 0.6866811319999897,
+   "cpu": 0.723174,
+   "rss_kib": 145504
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 5,
+   "wall": 0.5583763820000058,
+   "cpu": 0.587583,
+   "rss_kib": 186288
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 5,
+   "wall": 0.5635209619999841,
+   "cpu": 0.5965619999999999,
+   "rss_kib": 170108
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 5,
+   "wall": 4.083130228000073,
+   "cpu": 11.12129,
+   "rss_kib": 81924
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 5,
+   "wall": 5.341577327999971,
+   "cpu": 12.575626,
+   "rss_kib": 61224
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 5,
+   "wall": 4.707749589000059,
+   "cpu": 11.611805,
+   "rss_kib": 102348
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 5,
+   "wall": 4.095862375000024,
+   "cpu": 11.165073,
+   "rss_kib": 81920
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 6,
+   "wall": 2.9495421909999777,
+   "cpu": 3.4094729999999998,
+   "rss_kib": 133776
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 6,
+   "wall": 2.779671735000079,
+   "cpu": 3.2261460000000004,
+   "rss_kib": 184232
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 6,
+   "wall": 3.043913468000028,
+   "cpu": 3.470539,
+   "rss_kib": 148200
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 6,
+   "wall": 2.6098582539999597,
+   "cpu": 3.062273,
+   "rss_kib": 136408
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 6,
+   "wall": 1.6983268899999757,
+   "cpu": 2.165799,
+   "rss_kib": 145368
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 6,
+   "wall": 1.499523002999922,
+   "cpu": 1.9178309999999998,
+   "rss_kib": 268712
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 6,
+   "wall": 1.5017827429999215,
+   "cpu": 1.946824,
+   "rss_kib": 169712
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 6,
+   "wall": 1.4963106889999835,
+   "cpu": 1.916625,
+   "rss_kib": 169988
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 6,
+   "wall": 0.6393948280000359,
+   "cpu": 0.6701619999999999,
+   "rss_kib": 145608
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 6,
+   "wall": 0.5336986999999453,
+   "cpu": 0.557044,
+   "rss_kib": 186284
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 6,
+   "wall": 0.5109504419999666,
+   "cpu": 0.5404869999999999,
+   "rss_kib": 169680
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 6,
+   "wall": 0.5149783880000314,
+   "cpu": 0.546222,
+   "rss_kib": 169828
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 6,
+   "wall": 5.2182575369999995,
+   "cpu": 12.387188,
+   "rss_kib": 61264
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 6,
+   "wall": 4.587179689999971,
+   "cpu": 11.227463,
+   "rss_kib": 102340
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 6,
+   "wall": 3.9339311179999186,
+   "cpu": 10.659508,
+   "rss_kib": 81604
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 6,
+   "wall": 3.9788952750000135,
+   "cpu": 10.809427999999999,
+   "rss_kib": 82024
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 7,
+   "wall": 3.3432619970000133,
+   "cpu": 3.778775,
+   "rss_kib": 184228
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 7,
+   "wall": 2.6070314250000592,
+   "cpu": 3.0571420000000002,
+   "rss_kib": 136544
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 7,
+   "wall": 3.4746085329999232,
+   "cpu": 3.908073,
+   "rss_kib": 148244
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 7,
+   "wall": 2.826952361999929,
+   "cpu": 3.283214,
+   "rss_kib": 133680
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 7,
+   "wall": 1.4893221720001293,
+   "cpu": 1.9162649999999999,
+   "rss_kib": 268708
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 7,
+   "wall": 1.5130629220000174,
+   "cpu": 1.925395,
+   "rss_kib": 169692
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 7,
+   "wall": 1.4797272450000492,
+   "cpu": 1.912258,
+   "rss_kib": 169980
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 7,
+   "wall": 1.6873404730001766,
+   "cpu": 2.13051,
+   "rss_kib": 145472
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 7,
+   "wall": 0.5649755809999988,
+   "cpu": 0.591622,
+   "rss_kib": 186236
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 7,
+   "wall": 0.5390989729999092,
+   "cpu": 0.571614,
+   "rss_kib": 169704
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 7,
+   "wall": 0.5547685110000202,
+   "cpu": 0.586441,
+   "rss_kib": 169896
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 7,
+   "wall": 0.6503234809999867,
+   "cpu": 0.681963,
+   "rss_kib": 145588
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 7,
+   "wall": 4.724132891999943,
+   "cpu": 11.664432000000001,
+   "rss_kib": 102344
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 7,
+   "wall": 4.123777719000145,
+   "cpu": 11.187216,
+   "rss_kib": 81816
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 7,
+   "wall": 4.060635405000085,
+   "cpu": 11.070665,
+   "rss_kib": 82196
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 7,
+   "wall": 5.390372501999991,
+   "cpu": 12.717305999999999,
+   "rss_kib": 61120
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 8,
+   "wall": 3.0842215149998538,
+   "cpu": 3.5347239999999998,
+   "rss_kib": 148380
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 8,
+   "wall": 2.6796000540000477,
+   "cpu": 3.117939,
+   "rss_kib": 136444
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 8,
+   "wall": 2.9224891819999357,
+   "cpu": 3.379178,
+   "rss_kib": 133800
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 8,
+   "wall": 3.9690461440000036,
+   "cpu": 4.40525,
+   "rss_kib": 183664
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 8,
+   "wall": 1.571657813999991,
+   "cpu": 2.021001,
+   "rss_kib": 169972
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 8,
+   "wall": 1.5787929040000108,
+   "cpu": 2.023878,
+   "rss_kib": 170052
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 8,
+   "wall": 1.71875556100008,
+   "cpu": 2.17746,
+   "rss_kib": 145480
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 8,
+   "wall": 1.569925959000102,
+   "cpu": 1.9864549999999999,
+   "rss_kib": 268720
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 8,
+   "wall": 0.5300331430000824,
+   "cpu": 0.56216,
+   "rss_kib": 169716
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 8,
+   "wall": 0.5344075150001117,
+   "cpu": 0.5618409999999999,
+   "rss_kib": 169828
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 8,
+   "wall": 0.6670194760001777,
+   "cpu": 0.699156,
+   "rss_kib": 145596
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 8,
+   "wall": 0.5574515309999697,
+   "cpu": 0.5818679999999999,
+   "rss_kib": 186276
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 8,
+   "wall": 3.9928314339999815,
+   "cpu": 10.748204999999999,
+   "rss_kib": 81812
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 8,
+   "wall": 3.947034171000041,
+   "cpu": 10.68859,
+   "rss_kib": 81908
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 8,
+   "wall": 5.164533813000162,
+   "cpu": 12.276942,
+   "rss_kib": 61288
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 8,
+   "wall": 4.564286912999933,
+   "cpu": 11.291039,
+   "rss_kib": 102348
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 9,
+   "wall": 3.0824835799999164,
+   "cpu": 3.5242389999999997,
+   "rss_kib": 148104
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 9,
+   "wall": 2.847801699999991,
+   "cpu": 3.280998,
+   "rss_kib": 133704
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 9,
+   "wall": 2.7445451989999583,
+   "cpu": 3.167668,
+   "rss_kib": 184216
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 9,
+   "wall": 3.0722429129998545,
+   "cpu": 3.481743,
+   "rss_kib": 148180
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 9,
+   "wall": 1.5068210090000775,
+   "cpu": 1.9378389999999999,
+   "rss_kib": 170004
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 9,
+   "wall": 1.6952691619999314,
+   "cpu": 2.116246,
+   "rss_kib": 145408
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 9,
+   "wall": 1.5553590639999584,
+   "cpu": 1.961632,
+   "rss_kib": 268712
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 9,
+   "wall": 1.5262753100000737,
+   "cpu": 1.9640950000000001,
+   "rss_kib": 169668
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 9,
+   "wall": 0.5323613190000742,
+   "cpu": 0.563604,
+   "rss_kib": 169752
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 9,
+   "wall": 0.6403423770000245,
+   "cpu": 0.670821,
+   "rss_kib": 145432
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 9,
+   "wall": 0.54197193899995,
+   "cpu": 0.5642959999999999,
+   "rss_kib": 186288
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 9,
+   "wall": 0.518658854000023,
+   "cpu": 0.549043,
+   "rss_kib": 169648
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 9,
+   "wall": 3.9841604599998846,
+   "cpu": 10.769611,
+   "rss_kib": 81768
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 9,
+   "wall": 5.102530136999803,
+   "cpu": 12.218481,
+   "rss_kib": 61224
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 9,
+   "wall": 4.502405105999969,
+   "cpu": 11.059422,
+   "rss_kib": 102356
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 9,
+   "wall": 3.9602756609999687,
+   "cpu": 10.706834,
+   "rss_kib": 81772
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 10,
+   "wall": 4.02205484000001,
+   "cpu": 4.439328,
+   "rss_kib": 133676
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 10,
+   "wall": 3.9729720600000746,
+   "cpu": 4.388017,
+   "rss_kib": 183660
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 10,
+   "wall": 3.92931263100013,
+   "cpu": 4.361819,
+   "rss_kib": 148420
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 10,
+   "wall": 2.651861747000112,
+   "cpu": 3.087115,
+   "rss_kib": 136504
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 10,
+   "wall": 1.6592506909998974,
+   "cpu": 2.101094,
+   "rss_kib": 145400
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 10,
+   "wall": 1.5390069919999405,
+   "cpu": 1.97438,
+   "rss_kib": 268700
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 10,
+   "wall": 1.5419610320000174,
+   "cpu": 1.980715,
+   "rss_kib": 169724
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 10,
+   "wall": 1.5391646059999857,
+   "cpu": 1.9947,
+   "rss_kib": 169864
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 10,
+   "wall": 0.6487062900000637,
+   "cpu": 0.6794549999999999,
+   "rss_kib": 145492
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 10,
+   "wall": 0.551280897000197,
+   "cpu": 0.5759669999999999,
+   "rss_kib": 186276
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 10,
+   "wall": 0.5572507070000938,
+   "cpu": 0.5887199999999999,
+   "rss_kib": 169772
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 10,
+   "wall": 0.542183932999933,
+   "cpu": 0.5725439999999999,
+   "rss_kib": 169872
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 10,
+   "wall": 5.176454900999943,
+   "cpu": 12.228845,
+   "rss_kib": 61300
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 10,
+   "wall": 4.519465409000077,
+   "cpu": 11.080034,
+   "rss_kib": 102352
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 10,
+   "wall": 3.9667100219999156,
+   "cpu": 10.757338,
+   "rss_kib": 81956
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 10,
+   "wall": 4.024152334000064,
+   "cpu": 10.986968,
+   "rss_kib": 82044
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 11,
+   "wall": 2.9094562749999113,
+   "cpu": 3.353093,
+   "rss_kib": 184248
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 11,
+   "wall": 2.7018123170000763,
+   "cpu": 3.147393,
+   "rss_kib": 136524
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 11,
+   "wall": 2.6865942439999344,
+   "cpu": 3.135247,
+   "rss_kib": 136532
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 11,
+   "wall": 7.318090812000037,
+   "cpu": 8.238468000000001,
+   "rss_kib": 133600
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 11,
+   "wall": 1.5794417550000617,
+   "cpu": 2.073766,
+   "rss_kib": 268712
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 11,
+   "wall": 1.5309894829999848,
+   "cpu": 1.973751,
+   "rss_kib": 169696
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 11,
+   "wall": 1.5508460739999919,
+   "cpu": 2.017695,
+   "rss_kib": 170176
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 11,
+   "wall": 1.7121418260001064,
+   "cpu": 2.1677370000000002,
+   "rss_kib": 145496
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 11,
+   "wall": 0.573324588000105,
+   "cpu": 0.597892,
+   "rss_kib": 186296
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 11,
+   "wall": 0.5394473289998132,
+   "cpu": 0.572807,
+   "rss_kib": 169848
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 11,
+   "wall": 0.5419812019999881,
+   "cpu": 0.579875,
+   "rss_kib": 170056
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 11,
+   "wall": 0.6807849290000831,
+   "cpu": 0.7135,
+   "rss_kib": 145404
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 11,
+   "wall": 4.680407573999901,
+   "cpu": 11.597389999999999,
+   "rss_kib": 102368
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 11,
+   "wall": 4.109315805000051,
+   "cpu": 11.195732000000001,
+   "rss_kib": 81940
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 11,
+   "wall": 4.111403852999956,
+   "cpu": 11.220355000000001,
+   "rss_kib": 82092
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 11,
+   "wall": 5.33888822699987,
+   "cpu": 12.569621,
+   "rss_kib": 61316
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 12,
+   "wall": 3.2486171150001155,
+   "cpu": 3.620817,
+   "rss_kib": 148160
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 12,
+   "wall": 3.1596710789999634,
+   "cpu": 3.6213070000000003,
+   "rss_kib": 147584
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 12,
+   "wall": 5.024849923000147,
+   "cpu": 5.954147,
+   "rss_kib": 133812
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 12,
+   "wall": 2.9067761339999834,
+   "cpu": 3.33294,
+   "rss_kib": 184220
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 12,
+   "wall": 1.5714182880001317,
+   "cpu": 2.01779,
+   "rss_kib": 169796
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 12,
+   "wall": 1.5563492869998754,
+   "cpu": 2.018592,
+   "rss_kib": 170008
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 12,
+   "wall": 1.6984916249998605,
+   "cpu": 2.161196,
+   "rss_kib": 145448
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 12,
+   "wall": 1.5826224689999435,
+   "cpu": 2.021962,
+   "rss_kib": 268724
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 12,
+   "wall": 0.5559073370000078,
+   "cpu": 0.5903109999999999,
+   "rss_kib": 169860
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 12,
+   "wall": 0.543899207000095,
+   "cpu": 0.575772,
+   "rss_kib": 170140
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 12,
+   "wall": 0.6680073459999676,
+   "cpu": 0.700414,
+   "rss_kib": 145448
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 12,
+   "wall": 0.5823302209998928,
+   "cpu": 0.606575,
+   "rss_kib": 186284
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 12,
+   "wall": 4.0789582099998825,
+   "cpu": 11.04116,
+   "rss_kib": 81864
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 12,
+   "wall": 4.118464821000089,
+   "cpu": 11.228056,
+   "rss_kib": 82172
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 12,
+   "wall": 5.3316750879998835,
+   "cpu": 12.640066,
+   "rss_kib": 61268
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 12,
+   "wall": 4.6840491049999855,
+   "cpu": 11.652564,
+   "rss_kib": 102352
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 13,
+   "wall": 3.133900883000024,
+   "cpu": 3.589428,
+   "rss_kib": 148364
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 13,
+   "wall": 2.970372761999897,
+   "cpu": 3.442172,
+   "rss_kib": 133800
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 13,
+   "wall": 3.976673124000172,
+   "cpu": 4.411461,
+   "rss_kib": 183660
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 13,
+   "wall": 2.7217936639999607,
+   "cpu": 3.167567,
+   "rss_kib": 136532
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 13,
+   "wall": 1.6004585289999795,
+   "cpu": 2.057936,
+   "rss_kib": 170012
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 13,
+   "wall": 1.7183296650000557,
+   "cpu": 2.196035,
+   "rss_kib": 145444
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 13,
+   "wall": 1.5921780979999767,
+   "cpu": 2.027095,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 13,
+   "wall": 1.5886756480001623,
+   "cpu": 2.05214,
+   "rss_kib": 169820
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 13,
+   "wall": 0.5704373349999514,
+   "cpu": 0.605935,
+   "rss_kib": 169872
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 13,
+   "wall": 0.6950589339999169,
+   "cpu": 0.7325349999999999,
+   "rss_kib": 145608
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 13,
+   "wall": 0.5839787289999094,
+   "cpu": 0.61463,
+   "rss_kib": 186236
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 13,
+   "wall": 0.5701408759998685,
+   "cpu": 0.60528,
+   "rss_kib": 169668
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 13,
+   "wall": 4.152747579999868,
+   "cpu": 11.363897999999999,
+   "rss_kib": 82192
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 13,
+   "wall": 5.276117813999917,
+   "cpu": 12.505737,
+   "rss_kib": 61288
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 13,
+   "wall": 4.747473223000043,
+   "cpu": 11.679136000000002,
+   "rss_kib": 102360
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 13,
+   "wall": 4.1196224089999305,
+   "cpu": 11.169526999999999,
+   "rss_kib": 81960
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 14,
+   "wall": 6.867819255000086,
+   "cpu": 7.78613,
+   "rss_kib": 133792
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 14,
+   "wall": 3.4290610559999095,
+   "cpu": 3.862031,
+   "rss_kib": 184208
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 14,
+   "wall": 2.7016443259999505,
+   "cpu": 3.139963,
+   "rss_kib": 136452
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 14,
+   "wall": 2.674940095000011,
+   "cpu": 3.114692,
+   "rss_kib": 136664
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 14,
+   "wall": 1.6929527160000362,
+   "cpu": 2.1523689999999998,
+   "rss_kib": 145372
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 14,
+   "wall": 1.5391697410000234,
+   "cpu": 1.959334,
+   "rss_kib": 268716
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 14,
+   "wall": 1.591335405000109,
+   "cpu": 2.058903,
+   "rss_kib": 169564
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 14,
+   "wall": 1.5603286559999106,
+   "cpu": 2.020555,
+   "rss_kib": 170268
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 14,
+   "wall": 0.7085142710000127,
+   "cpu": 0.73942,
+   "rss_kib": 145388
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 14,
+   "wall": 0.5921112759999687,
+   "cpu": 0.623802,
+   "rss_kib": 186296
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 14,
+   "wall": 0.5675237819998529,
+   "cpu": 0.6022829999999999,
+   "rss_kib": 169672
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 14,
+   "wall": 0.5540635880001901,
+   "cpu": 0.586064,
+   "rss_kib": 169948
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 14,
+   "wall": 5.294466935999935,
+   "cpu": 12.655639,
+   "rss_kib": 61268
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 14,
+   "wall": 4.855532050999955,
+   "cpu": 11.885413,
+   "rss_kib": 102352
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 14,
+   "wall": 4.230888943999844,
+   "cpu": 11.405683,
+   "rss_kib": 81840
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 14,
+   "wall": 4.177793275000113,
+   "cpu": 11.315755,
+   "rss_kib": 82280
+  },
+  {
+   "operation": "generate",
+   "build": "musl-mimalloc",
+   "repetition": 15,
+   "wall": 3.495041336999975,
+   "cpu": 3.9338309999999996,
+   "rss_kib": 184076
+  },
+  {
+   "operation": "generate",
+   "build": "gnu",
+   "repetition": 15,
+   "wall": 2.7586311079999177,
+   "cpu": 3.202957,
+   "rss_kib": 136400
+  },
+  {
+   "operation": "generate",
+   "build": "gnu-bullseye",
+   "repetition": 15,
+   "wall": 2.6926053560000582,
+   "cpu": 3.133202,
+   "rss_kib": 136396
+  },
+  {
+   "operation": "generate",
+   "build": "musl",
+   "repetition": 15,
+   "wall": 3.5022296750000805,
+   "cpu": 3.957967,
+   "rss_kib": 133660
+  },
+  {
+   "operation": "embed",
+   "build": "musl-mimalloc",
+   "repetition": 15,
+   "wall": 1.6255617990000246,
+   "cpu": 2.043049,
+   "rss_kib": 268712
+  },
+  {
+   "operation": "embed",
+   "build": "gnu",
+   "repetition": 15,
+   "wall": 1.5691336390000288,
+   "cpu": 2.0090250000000003,
+   "rss_kib": 169692
+  },
+  {
+   "operation": "embed",
+   "build": "gnu-bullseye",
+   "repetition": 15,
+   "wall": 1.6029877720000059,
+   "cpu": 2.056497,
+   "rss_kib": 170140
+  },
+  {
+   "operation": "embed",
+   "build": "musl",
+   "repetition": 15,
+   "wall": 1.7178165750001426,
+   "cpu": 2.171373,
+   "rss_kib": 145528
+  },
+  {
+   "operation": "extract",
+   "build": "musl-mimalloc",
+   "repetition": 15,
+   "wall": 0.5709302759998991,
+   "cpu": 0.6006269999999999,
+   "rss_kib": 186284
+  },
+  {
+   "operation": "extract",
+   "build": "gnu",
+   "repetition": 15,
+   "wall": 0.5633495149997998,
+   "cpu": 0.595642,
+   "rss_kib": 169812
+  },
+  {
+   "operation": "extract",
+   "build": "gnu-bullseye",
+   "repetition": 15,
+   "wall": 0.5446776590001718,
+   "cpu": 0.579493,
+   "rss_kib": 169932
+  },
+  {
+   "operation": "extract",
+   "build": "musl",
+   "repetition": 15,
+   "wall": 0.6881598509999094,
+   "cpu": 0.722929,
+   "rss_kib": 145400
+  },
+  {
+   "operation": "scan",
+   "build": "musl-mimalloc",
+   "repetition": 15,
+   "wall": 4.701115891999962,
+   "cpu": 11.606406999999999,
+   "rss_kib": 102364
+  },
+  {
+   "operation": "scan",
+   "build": "gnu",
+   "repetition": 15,
+   "wall": 4.166726321999931,
+   "cpu": 11.216543,
+   "rss_kib": 81932
+  },
+  {
+   "operation": "scan",
+   "build": "gnu-bullseye",
+   "repetition": 15,
+   "wall": 4.115883699000051,
+   "cpu": 11.226897999999998,
+   "rss_kib": 82320
+  },
+  {
+   "operation": "scan",
+   "build": "musl",
+   "repetition": 15,
+   "wall": 5.367210868000029,
+   "cpu": 12.68981,
+   "rss_kib": 61264
+  }
+ ]
+}

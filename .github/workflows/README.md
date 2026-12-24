@@ -384,8 +384,10 @@ For everyone else — collaborators, forks, Dependabot — the gate is absolute.
 
 | Target | Runner | Assets |
 |--------|--------|--------|
-| `x86_64-unknown-linux-musl` | `ubuntu-latest` | `stenoxide-linux-x86_64`, tarball, `.deb`, `.rpm`, `.apk`, Arch package |
-| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | `stenoxide-linux-aarch64` and the same set |
+| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `stenoxide-linux-x86_64`, tarball, `.deb`, `.rpm`, Arch package |
+| `x86_64-unknown-linux-musl` | `ubuntu-latest` | `stenoxide-linux-x86_64-musl`, `.apk` |
+| `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | `stenoxide-linux-aarch64` and the same set |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | `stenoxide-linux-aarch64-musl`, `.apk` |
 | `x86_64-pc-windows-msvc` | `windows-latest` | `stenoxide-windows-x86_64.exe` |
 | `aarch64-apple-darwin` | `macos-latest` | `stenoxide-macos-arm64` |
 
@@ -395,7 +397,11 @@ that was tagged and published. `SHA256SUMS` lists every one of them.
 
 The Linux assets come from `packages.yml`, which the release calls and which
 also runs on its own for pull requests touching the packaging or the manifests.
-It builds a static binary with `packaging/build-static.sh`, packages it with
+It builds both binaries with `packaging/build.sh`, packages them with
 `packaging/package.sh` and installs each package in a clean container with
 `packaging/smoke-test.sh`. The three scripts run locally as they do in CI and
 need only Docker and `curl`.
+
+The glibc build is made on Debian 11 so that it needs no more than glibc 2.31.
+The static one is not used everywhere because it is measurably slower on
+`x86_64`.

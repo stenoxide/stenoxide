@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Turns a built binary into the Linux release assets: the bare binary, a
-# tarball and one native package per format.
+# Turns the built binaries into the Linux release assets: the two bare binaries,
+# a tarball and one native package per format. The Alpine package takes the
+# static binary and everything else the glibc one.
 #
-# usage: packaging/package.sh <binary> <x86_64|aarch64> <output-dir>
+# usage: packaging/package.sh <gnu-binary> <musl-binary> <x86_64|aarch64> <output-dir>
 #
-# The binary is executed to write its own manual page and completions, so it has
-# to be one the host can run.
+# The glibc binary is executed to write its own manual page and completions, so
+# it has to be one the host can run.
 set -euo pipefail
 
-binary=$(realpath "${1:?binary}")
-arch=${2:?architecture}
-mkdir -p "${3:?output directory}"
-out=$(realpath "$3")
+binary=$(realpath "${1:?glibc binary}")
+static=$(realpath "${2:?static binary}")
+arch=${3:?architecture}
+mkdir -p "${4:?output directory}"
+out=$(realpath "$4")
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 nfpm_version=2.49.2
@@ -57,6 +59,9 @@ cp -R "$stage/." "$work/$name/"
 tar -czf "$out/$name.tar.gz" -C "$work" --owner=0 --group=0 "$name"
 
 install -m 755 "$binary" "$out/stenoxide-linux-$arch"
+install -m 755 "$static" "$out/stenoxide-linux-$arch-musl"
+# Only for the Alpine package; added after the tarball so it stays out of it.
+install -m 755 "$static" "$stage/stenoxide-musl"
 
 gzip -9n -c "$stage/stenoxide.1" > "$stage/stenoxide.1.gz"
 (

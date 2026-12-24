@@ -324,7 +324,7 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
 
-  # Linux has a workflow of its own: the binary is static and ships as native
+  # Linux has a workflow of its own: it builds two binaries, ships native
   # packages too, and the same steps have to be runnable on a pull request.
   linux:
     name: Linux

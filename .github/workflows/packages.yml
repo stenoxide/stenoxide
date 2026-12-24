@@ -44,11 +44,16 @@ jobs:
           # Empty on a pull request, which checks out its merge ref.
           ref: ${{ inputs.ref }}
 
+      - name: Build against glibc
+        run: bash packaging/build.sh gnu "$RUNNER_TEMP/gnu"
+
       - name: Build the static binary
-        run: bash packaging/build-static.sh "$RUNNER_TEMP/build"
+        run: bash packaging/build.sh musl "$RUNNER_TEMP/musl"
 
       - name: Package
-        run: bash packaging/package.sh "$RUNNER_TEMP/build/stenoxide" ${{ matrix.arch }} dist
+        run: >-
+          bash packaging/package.sh "$RUNNER_TEMP/gnu/stenoxide"
+          "$RUNNER_TEMP/musl/stenoxide" ${{ matrix.arch }} dist
 
       - name: Install on each distribution
         run: bash packaging/smoke-test.sh dist ${{ matrix.arch }}

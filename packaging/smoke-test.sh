@@ -4,8 +4,8 @@
 #
 # usage: packaging/smoke-test.sh <package-dir> <x86_64|aarch64>
 #
-# The older releases are in the list on purpose: a binary that picked up a
-# dependency on the build machine's C library fails on them first.
+# Debian 11 and Ubuntu 20.04 are in the list on purpose: they carry the oldest
+# glibc supported, so a binary that needs a newer one fails on them.
 set -euo pipefail
 
 dist=$(realpath "${1:?package directory}")

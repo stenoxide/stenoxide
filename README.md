@@ -164,7 +164,8 @@ cargo install stenoxide-cli
 Prebuilt binaries for Linux (`x86_64`, `aarch64`), Windows (`x86_64`) and macOS
 (Apple silicon) are attached to every [GitHub
 release](https://github.com/stenoxide/stenoxide/releases) if you would rather
-not compile. The Linux ones are statically linked and run on any distribution.
+not compile. The Linux ones need glibc 2.31 or later. The `-musl` variants are
+statically linked and run on any distribution, somewhat more slowly.
 
 The same release carries native packages, which also install the manual page and
 the shell completions:

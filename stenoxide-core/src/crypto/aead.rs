@@ -539,7 +539,9 @@ mod tests {
         let mut written = 0u64;
         while written < plaintext_bytes {
             let step = CHUNK.min((plaintext_bytes - written) as usize);
-            encoder.write_all(&zeros[..step]).expect("the sink is memory");
+            encoder
+                .write_all(&zeros[..step])
+                .expect("the sink is memory");
             written += step as u64;
         }
 

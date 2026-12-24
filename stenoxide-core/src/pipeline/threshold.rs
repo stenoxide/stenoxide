@@ -553,9 +553,7 @@ mod tests {
     fn the_interpolation_recovers_a_polynomial_chosen_by_hand() {
         let polynomial = [0x53u8, 0x11, 0x27];
 
-        let points: Vec<(u8, u8)> = (1..=3u8)
-            .map(|x| (x, gf_eval(&polynomial, x)))
-            .collect();
+        let points: Vec<(u8, u8)> = (1..=3u8).map(|x| (x, gf_eval(&polynomial, x))).collect();
 
         // Horner by hand at x = 1: every power of one is one, so the value is
         // the sum of the coefficients.
@@ -565,9 +563,7 @@ mod tests {
 
         // Any three of a larger set of points give the same answer, which is
         // what "any k" means at the level of the arithmetic.
-        let wider: Vec<(u8, u8)> = (1..=6u8)
-            .map(|x| (x, gf_eval(&polynomial, x)))
-            .collect();
+        let wider: Vec<(u8, u8)> = (1..=6u8).map(|x| (x, gf_eval(&polynomial, x))).collect();
         for chosen in [[0usize, 1, 2], [3, 4, 5], [0, 2, 5], [5, 1, 3]] {
             let subset: Vec<(u8, u8)> = chosen.iter().map(|&i| wider[i]).collect();
             assert_eq!(
@@ -889,10 +885,7 @@ mod tests {
         let mut ragged = shares.to_vec();
         ragged[1].truncate(SHARE_HEADER_BYTES + 10);
 
-        assert_eq!(
-            reconstruct_payload(&ragged),
-            Err(SplitError::IncompleteSet)
-        );
+        assert_eq!(reconstruct_payload(&ragged), Err(SplitError::IncompleteSet));
     }
 
     /// A version this crate does not write is refused — a fragment included.
@@ -946,7 +939,10 @@ mod tests {
             assert_eq!(share[1], 5);
             assert_eq!(share[2], 3);
             assert_eq!(u16::from_be_bytes([share[3], share[4]]), index as u16);
-            assert_eq!(&share[5..SHARE_HEADER_BYTES], &shares[0][5..SHARE_HEADER_BYTES]);
+            assert_eq!(
+                &share[5..SHARE_HEADER_BYTES],
+                &shares[0][5..SHARE_HEADER_BYTES]
+            );
         }
     }
 

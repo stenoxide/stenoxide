@@ -56,7 +56,10 @@ fn main() {
 
     println!("One thumbnail pixel is {THUMBNAIL_PIXEL} image pixels.\n");
     println!("Part 1 — acceptance against the scale of the random field");
-    println!("{:<14}{:<14}{:>12}{:>22}", "cell (px)", "vs thumbnail", "accepted", "typical refusal");
+    println!(
+        "{:<14}{:<14}{:>12}{:>22}",
+        "cell (px)", "vs thumbnail", "accepted", "typical refusal"
+    );
     println!("{}", "-".repeat(62));
 
     for &cell in &[12.0, 25.0, 40.0, 62.5, 90.0, 125.0, 200.0, 320.0, 500.0] {
@@ -72,8 +75,15 @@ fn main() {
         }
 
         let ratio = format!("{:.2}x", cell / THUMBNAIL_PIXEL);
-        let shown = if passed == SEEDS { String::new() } else { truncate(&reason, 21) };
-        println!("{cell:<14}{ratio:<14}{:>12}{shown:>22}", format!("{passed}/{SEEDS}"));
+        let shown = if passed == SEEDS {
+            String::new()
+        } else {
+            truncate(&reason, 21)
+        };
+        println!(
+            "{cell:<14}{ratio:<14}{:>12}{shown:>22}",
+            format!("{passed}/{SEEDS}")
+        );
     }
 
     println!("\nPart 2 — textures built to look like something, at the accepted scale");
@@ -81,10 +91,22 @@ fn main() {
     println!("{}", "-".repeat(74));
 
     let recipes: [Recipe; 4] = [
-        ("pebbles", pebbles, "worley cells at 62px — gravel, stone, skin"),
+        (
+            "pebbles",
+            pebbles,
+            "worley cells at 62px — gravel, stone, skin",
+        ),
         ("fabric", fabric, "woven threads, horizontal detail at 62px"),
-        ("bark", bark, "vertical fibres broken by 62px horizontal banding"),
-        ("lichen", lichen, "fbm for looks + a 62px random field for the gate"),
+        (
+            "bark",
+            bark,
+            "vertical fibres broken by 62px horizontal banding",
+        ),
+        (
+            "lichen",
+            lichen,
+            "fbm for looks + a 62px random field for the gate",
+        ),
     ];
 
     for (name, render_fn, description) in recipes {
@@ -97,7 +119,10 @@ fn main() {
                 save_thumbnail(&image, &out_dir, name);
             }
         }
-        println!("{name:<20}{:>12}  {description}", format!("{passed}/{SEEDS}"));
+        println!(
+            "{name:<20}{:>12}  {description}",
+            format!("{passed}/{SEEDS}")
+        );
     }
 
     let _ = std::fs::remove_file(out_dir.join("sweep_tmp.png"));
@@ -126,7 +151,11 @@ fn shorten(message: &str) -> String {
 }
 
 fn truncate(text: &str, width: usize) -> String {
-    if text.len() <= width { text.to_string() } else { text[..width].to_string() }
+    if text.len() <= width {
+        text.to_string()
+    } else {
+        text[..width].to_string()
+    }
 }
 
 /// Renders a texture with the shared grain on top.
@@ -161,10 +190,17 @@ fn field_at(noise: &Noise, x: u32, y: u32, cell: f32, amplitude: f32) -> [f32; 3
 
     for (channel, slot) in out.iter_mut().enumerate() {
         let (gx, gy) = ((x as f32 / cell).floor(), (y as f32 / cell).floor());
-        let (tx, ty) = (shoulder((x as f32 / cell).fract()), shoulder((y as f32 / cell).fract()));
+        let (tx, ty) = (
+            shoulder((x as f32 / cell).fract()),
+            shoulder((y as f32 / cell).fract()),
+        );
 
         let at = |ix: f32, iy: f32| {
-            if noise.hash(ix as i32, iy as i32, channel as i32) & 1 == 0 { amplitude } else { -amplitude }
+            if noise.hash(ix as i32, iy as i32, channel as i32) & 1 == 0 {
+                amplitude
+            } else {
+                -amplitude
+            }
         };
 
         let top = at(gx, gy) * (1.0 - tx) + at(gx + 1.0, gy) * tx;
@@ -229,7 +265,11 @@ fn bark(noise: &Noise, x: u32, y: u32) -> [f32; 3] {
     let fibre = noise.fbm(x as f32 / 6.0, y as f32 / 60.0, 3, 3, 0.55) * 26.0;
     let band = field_at(noise, x, y, THUMBNAIL_PIXEL, 62.0);
 
-    [band[0] + fibre + 6.0, band[1] + fibre, band[2] + fibre - 10.0]
+    [
+        band[0] + fibre + 6.0,
+        band[1] + fibre,
+        band[2] + fibre - 10.0,
+    ]
 }
 
 /// Fractal noise for the eye, plus the random field the gate insists on.
@@ -263,7 +303,9 @@ struct Noise {
 
 impl Noise {
     fn new(seed: u64) -> Self {
-        Self { seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1 }
+        Self {
+            seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        }
     }
 
     fn hash(&self, x: i32, y: i32, channel: i32) -> u64 {
@@ -290,8 +332,7 @@ impl Noise {
         let (tx, ty) = (smoothstep(x - x0), smoothstep(y - y0));
         let (ix, iy) = (x0 as i32, y0 as i32);
 
-        let top = self.signed(ix, iy, channel) * (1.0 - tx)
-            + self.signed(ix + 1, iy, channel) * tx;
+        let top = self.signed(ix, iy, channel) * (1.0 - tx) + self.signed(ix + 1, iy, channel) * tx;
         let bottom = self.signed(ix, iy + 1, channel) * (1.0 - tx)
             + self.signed(ix + 1, iy + 1, channel) * tx;
 
@@ -302,7 +343,8 @@ impl Noise {
         let (mut sum, mut amplitude, mut frequency, mut norm) = (0.0, 1.0, 1.0, 0.0);
 
         for octave in 0..octaves {
-            sum += amplitude * self.value(x * frequency, y * frequency, channel + octave as i32 * 31);
+            sum +=
+                amplitude * self.value(x * frequency, y * frequency, channel + octave as i32 * 31);
             norm += amplitude;
             amplitude *= gain;
             frequency *= 2.0;

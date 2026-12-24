@@ -471,7 +471,10 @@ fn write_png_internal(image: &ImageBuffer, path: &Path) -> Result<(), OutputErro
 
     for chunk in envelope.preserved_chunks() {
         writer
-            .write_chunk(png::chunk::ChunkType(chunk.kind().type_code()), chunk.data())
+            .write_chunk(
+                png::chunk::ChunkType(chunk.kind().type_code()),
+                chunk.data(),
+            )
             .map_err(encoding_failed)?;
     }
 
@@ -887,16 +890,8 @@ mod tests {
         let pixels = source.pixels().to_vec();
 
         for (format, magic, image_format) in [
-            (
-                ContainerFormat::Tiff,
-                &b"II"[..],
-                ImageFormat::Tiff,
-            ),
-            (
-                ContainerFormat::Webp,
-                &b"RIFF"[..],
-                ImageFormat::WebP,
-            ),
+            (ContainerFormat::Tiff, &b"II"[..], ImageFormat::Tiff),
+            (ContainerFormat::Webp, &b"RIFF"[..], ImageFormat::WebP),
         ] {
             let buffer = ImageBuffer::with_envelope_and_format(
                 pixels.clone(),

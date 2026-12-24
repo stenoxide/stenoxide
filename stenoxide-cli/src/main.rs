@@ -36,12 +36,12 @@
 //! Under a password every hidden bit lands where the cost map sends it and
 //! nowhere else. Under a recipient key one region cannot: the encapsulation
 //! that carries the message key has to be findable by somebody who does not yet
-//! have that key, so its 1568 bytes are ordered by a seed anybody can compute
+//! have that key, so its 1120 bytes are ordered by a seed anybody can compute
 //! from the container and the public key. They are still placed by the cost
 //! map, and their content is indistinguishable from noise, but their *positions*
-//! are not secret from a holder of the public key. A test aimed at twelve
-//! thousand known bits is far stronger than one spread over four megapixels, so
-//! this mode is, in undetectability, the weaker of the two. It also carries 1568
+//! are not secret from a holder of the public key. A test aimed at nine thousand
+//! known bits is far stronger than one spread over four megapixels, so this
+//! mode is, in undetectability, the weaker of the two. It also carries 1120
 //! bytes less.
 //!
 //! `--label` asks at the terminal for a word that enters that seed, which puts
@@ -471,7 +471,7 @@ enum Command {
         /// EXPERIMENTAL. Public key file of the recipient, from stenoxide
         /// keygen. When given, no password is asked for: the message key is
         /// encapsulated to this key and travels inside the container, which
-        /// costs 1568 bytes of capacity.
+        /// costs 1120 bytes of capacity.
         // No short form, for the reason `generate --recipient` gives.
         #[cfg(feature = "pqc")]
         #[arg(long, value_name = "PATH")]
@@ -516,7 +516,7 @@ enum Command {
         /// EXPERIMENTAL. Public key file of the recipient, from stenoxide
         /// keygen. When given, no password is asked for: the message key is
         /// encapsulated to this key and travels inside the container, which
-        /// costs 1568 bytes of capacity.
+        /// costs 1120 bytes of capacity.
         // No short form. The letters are spoken for and this flag is too new to
         // spend one of the few that are left; see the map on this enum.
         #[cfg(feature = "pqc")]
@@ -548,8 +548,9 @@ enum Command {
     /// output.
     Extract {
         /// The stego image to read. Repeat it to reassemble a message that was
-        /// split across several images; the order does not matter, and all of
-        /// them are needed.
+        /// split across several images; the order does not matter. Give it the
+        /// whole set: a split message needs all of them, a message shared with
+        /// --threshold N needs any N, and extract works out which on its own.
         #[arg(long, short = 'i', value_name = "PATH", num_args = 1, required = true)]
         input: Vec<PathBuf>,
         /// EXPERIMENTAL. Private key file to read the container with, from
@@ -772,12 +773,12 @@ enum EmbedSecret {
 
 /// Said before the first prompt of an embedding against a recipient.
 ///
-/// The capacity is 1568 bytes lower than the same container offers under a
-/// password, and a user who does not know that reads the refusal below as a
-/// contradiction of what `scan` told them an hour ago.
+/// The capacity is lower than the same container offers under a password, and a
+/// user who does not know that reads the refusal below as a contradiction of
+/// what `scan` told them an hour ago.
 #[cfg(feature = "pqc")]
 const RECIPIENT_CAPACITY_NOTICE: &str = concat!(
-    "Public-key mode: the key transport takes 1568 bytes of this container's\n",
+    "Public-key mode: the key transport takes 1120 bytes of this container's\n",
     "capacity, so it carries that much less than `scan` reported for it.",
 );
 
@@ -1410,8 +1411,7 @@ fn describe_embed_failure(error: &PipelineError) -> String {
              Use a container of higher resolution; stenoxide scan reports what \
              each one can carry."
         ),
-        PipelineError::Cost(_)
-        | PipelineError::PHash(PHashError::InsufficientStability { .. }) => {
+        PipelineError::Cost(_) | PipelineError::PHash(PHashError::InsufficientStability { .. }) => {
             format!("Error: {error}.{ANOTHER_CONTAINER_HINT}")
         }
         other => format!("Error: {other}"),
@@ -1524,8 +1524,12 @@ fn read_recipient_key(path: &Path) -> Result<RecipientKey, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|err| format!("Error: could not read {}: {err}", path.display()))?;
 
-    RecipientKey::from_public_file(&text)
-        .map_err(|err| format!("Error: {} is not a usable recipient key: {err}", path.display()))
+    RecipientKey::from_public_file(&text).map_err(|err| {
+        format!(
+            "Error: {} is not a usable recipient key: {err}",
+            path.display()
+        )
+    })
 }
 
 /// Turns a failure of the generator into the sentence the user reads.
@@ -1763,6 +1767,7 @@ fn run_keygen(public_path: &Path, private_path: &Path, force: bool) -> Result<()
     // exactly the kind of secret that cost exists to stretch, so nothing here
     // is substituted for speed.
     let public = identity.recipient().to_public_file();
+    let fingerprint = identity.fingerprint();
     let private = identity
         .seal(
             &passphrase,
@@ -1783,16 +1788,25 @@ fn run_keygen(public_path: &Path, private_path: &Path, force: bool) -> Result<()
     payload::write_payload_file(private_path, private.as_bytes(), force)
         .map_err(|err| format!("Error: could not write {}: {err}", private_path.display()))?;
 
-    eprintln!(
-        "\nThe public key is in {}.",
-        public_path.display()
-    );
+    eprintln!("\nThe public key is in {}.", public_path.display());
     eprintln!(
         "Send that file to anyone who wants to hide a message for you; it is meant to be published.",
     );
     eprintln!(
         "The private key is in {}. It stays on this machine.",
         private_path.display()
+    );
+
+    // Printed last, where it is still on screen when the command ends, because
+    // it is the one line the reader has to do something with. Nothing else in
+    // this mode establishes whose key a published file is: a sender who was
+    // handed somebody else's key encrypts to them perfectly happily, and the
+    // only thing that catches it is the two people comparing this string over a
+    // channel that is not the one the key travelled on.
+    eprintln!("\nFingerprint: {fingerprint}");
+    eprintln!(
+        "Read it out to anyone who is about to use your public key, and have them check it \
+         against what they hold."
     );
 
     Ok(())
@@ -1820,17 +1834,17 @@ fn read_identity(path: &Path) -> Result<Identity, String> {
 
     let passphrase = read_local_passphrase(false)?;
 
-    Identity::open(
-        &text,
-        &passphrase,
-        &Argon2Kdf::default_secure(),
-        &XChaCha20Poly1305Cipher::new(),
-    )
-    .map_err(|err| match err {
+    // No deriver is passed: the cost is read from the file, so one sealed by an
+    // earlier release opens at the cost it was written at rather than at
+    // whatever this build would have chosen.
+    Identity::open(&text, &passphrase, &XChaCha20Poly1305Cipher::new()).map_err(|err| match err {
         KemError::WrongPassphrase => {
             format!("Error: the passphrase did not unlock {}.", path.display())
         }
-        other => format!("Error: {} is not a usable identity: {other}", path.display()),
+        other => format!(
+            "Error: {} is not a usable identity: {other}",
+            path.display()
+        ),
     })
 }
 
@@ -2607,7 +2621,10 @@ mod tests {
         let page = manual_page().expect("a page rendered into memory cannot fail");
         let page = String::from_utf8(page).expect("the page is UTF-8");
 
-        assert!(page.contains(".TH stenoxide 1"), "no title macro in: {page}");
+        assert!(
+            page.contains(".TH stenoxide 1"),
+            "no title macro in: {page}"
+        );
         assert!(page.contains(".SH NAME"), "no name section in: {page}");
     }
 
@@ -2703,7 +2720,14 @@ mod tests {
                     "--force",
                 ],
                 &[
-                    "stenoxide", "embed", "-i", "cover.png", "-o", "stego.png", "-p", "secret.zip",
+                    "stenoxide",
+                    "embed",
+                    "-i",
+                    "cover.png",
+                    "-o",
+                    "stego.png",
+                    "-p",
+                    "secret.zip",
                     "-f",
                 ],
             ),
@@ -2755,7 +2779,8 @@ mod tests {
 
         for (long, short) in cases {
             let spelled_out = Cli::try_parse_from(*long).map(|cli| format!("{:?}", Rendered(&cli)));
-            let abbreviated = Cli::try_parse_from(*short).map(|cli| format!("{:?}", Rendered(&cli)));
+            let abbreviated =
+                Cli::try_parse_from(*short).map(|cli| format!("{:?}", Rendered(&cli)));
 
             assert_eq!(
                 spelled_out.as_deref().ok(),

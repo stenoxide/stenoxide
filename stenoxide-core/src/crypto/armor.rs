@@ -17,7 +17,7 @@
 //!
 //! # Why Base64 is written out here
 //!
-//! Hexadecimal would be a third longer for a 1568-byte key, and every Base64
+//! Hexadecimal would be a third longer for a 1216-byte key, and every Base64
 //! crate is a dependency this project does not need for forty lines of table
 //! lookup. The encoding is RFC 4648 with the standard alphabet and padding, so
 //! anything else that reads these files reads a format it already knows.
@@ -302,7 +302,9 @@ mod tests {
     /// Everything that is not Base64 is refused rather than decoded.
     #[test]
     fn malformed_bodies_are_refused() {
-        for body in ["", "Zg=", "Zg===", "Z g=", "Zm9v!!!!", "AB=C", "====", "Z m9v"] {
+        for body in [
+            "", "Zg=", "Zg===", "Z g=", "Zm9v!!!!", "AB=C", "====", "Z m9v",
+        ] {
             let line = format!("{LABEL}{SEPARATOR}{body}");
 
             assert_eq!(

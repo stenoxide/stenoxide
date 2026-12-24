@@ -16,11 +16,12 @@
 //!
 //! # The second way into the chain
 //!
-//! Behind the `pqc` feature, [`kem`] establishes the master key by ML-KEM-1024
-//! encapsulation instead of by stretching a password:
+//! Behind the `pqc` feature, [`kem`] establishes the master key by X-Wing
+//! encapsulation - ML-KEM-768 and X25519 together, see [`xwing`] - instead of
+//! by stretching a password:
 //!
 //! ```text
-//! recipient public key --ML-KEM-1024--> shared secret + kem ciphertext
+//! recipient public key --X-Wing--> shared secret + kem ciphertext
 //!                      --HKDF-SHA3-512--> MasterKey
 //!                      --HKDF-SHA3-512--> DerivedKeys { enc_key, nonce, stc_seed }
 //! ```
@@ -45,3 +46,6 @@ mod armor;
 
 #[cfg(feature = "pqc")]
 pub mod kem;
+/// The hybrid key encapsulation the asymmetric mode establishes keys with.
+#[cfg(feature = "pqc")]
+pub mod xwing;

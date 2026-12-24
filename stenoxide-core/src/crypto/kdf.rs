@@ -30,6 +30,82 @@ const PARALLELISM: u32 = 2;
 /// Length of the derived master key, in bytes.
 const MASTER_KEY_LEN: usize = 32;
 
+/// The three Argon2id cost parameters, in the form a key file stores them.
+///
+/// Three bytes rather than the nine the parameters occupy in full: the memory
+/// cost is held as its base-two logarithm, which every cost worth choosing is
+/// an exact power of, and the other two are small by construction.
+///
+/// # Why a key file carries this at all
+///
+/// The alternative is what this crate used to do - compile the cost in and
+/// assume every file was written at it. That works until the day the cost has
+/// to be raised, at which point every key file already on disk becomes
+/// unreadable by a build that knows only the new number. Storing three bytes
+/// means an old file opens at the cost it was sealed with and a new one at the
+/// current cost, with no version bump and no migration.
+///
+/// The bytes are bound into the tag of the file they belong to, so lowering
+/// them to make a file cheap to attack breaks authentication instead.
+#[cfg(feature = "pqc")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Argon2Profile {
+    /// Base-two logarithm of the memory cost in kibibytes.
+    log_memory: u8,
+    /// Passes over the memory block.
+    passes: u8,
+    /// Lanes.
+    lanes: u8,
+}
+
+#[cfg(feature = "pqc")]
+impl Argon2Profile {
+    /// The profile this project considers secure.
+    pub fn default_secure() -> Self {
+        Self {
+            log_memory: 17,
+            passes: 4,
+            lanes: 2,
+        }
+    }
+
+    /// Reads a profile from the three bytes a key file stores.
+    ///
+    /// Returns `None` for a profile no build would ever have written: a zero
+    /// in any field, or a memory cost larger than this crate is willing to
+    /// allocate on being handed a file. The ceiling is what keeps a hostile
+    /// file from turning an open into an out-of-memory abort.
+    pub fn from_bytes(bytes: &[u8; 3]) -> Option<Self> {
+        let [log_memory, passes, lanes] = *bytes;
+
+        // 2^22 KiB is 4 GiB. Nothing this project writes comes close, and a
+        // file asking for more is hostile rather than merely old.
+        if log_memory == 0 || log_memory > 22 || passes == 0 || lanes == 0 {
+            return None;
+        }
+
+        Some(Self {
+            log_memory,
+            passes,
+            lanes,
+        })
+    }
+
+    /// The three bytes a key file stores.
+    pub fn to_bytes(self) -> [u8; 3] {
+        [self.log_memory, self.passes, self.lanes]
+    }
+
+    /// A deriver at this profile's cost.
+    pub fn deriver(self) -> Argon2Kdf {
+        Argon2Kdf {
+            m_cost: 1u32 << u32::from(self.log_memory),
+            t_cost: u32::from(self.passes),
+            parallelism: u32::from(self.lanes),
+        }
+    }
+}
+
 /// Every way password stretching can fail.
 #[derive(Debug)]
 pub enum KdfError {
@@ -107,6 +183,16 @@ pub trait KeyDeriver: Send + Sync {
     fn derive(&self, password: &[u8], salt: &PHashSalt) -> Result<MasterKey, KdfError> {
         self.derive_with_salt(password, salt.as_bytes())
     }
+
+    /// The cost this deriver works at, for the file formats that store it.
+    ///
+    /// Only a private key file needs this: a container is salted with its own
+    /// perceptual hash and read by a build that already knows what cost to use,
+    /// whereas a key file outlives the build that wrote it.
+    #[cfg(feature = "pqc")]
+    fn profile(&self) -> Argon2Profile {
+        Argon2Profile::default_secure()
+    }
 }
 
 /// The production key deriver: Argon2id with compiled-in cost parameters.
@@ -115,9 +201,9 @@ pub trait KeyDeriver: Send + Sync {
 /// time only so that `Argon2Kdf::low_cost_for_tests` can exist; no public
 /// constructor accepts them.
 pub struct Argon2Kdf {
-    m_cost: u32,
-    t_cost: u32,
-    parallelism: u32,
+    pub(crate) m_cost: u32,
+    pub(crate) t_cost: u32,
+    pub(crate) parallelism: u32,
 }
 
 impl Argon2Kdf {
@@ -150,6 +236,26 @@ impl Argon2Kdf {
 }
 
 impl KeyDeriver for Argon2Kdf {
+    /// The cost this deriver actually works at, rather than the compiled-in
+    /// default: a file sealed by the cheap test deriver must record that it was
+    /// cheap, or reopening it would cost what a production file costs.
+    #[cfg(feature = "pqc")]
+    fn profile(&self) -> Argon2Profile {
+        // The memory cost is stored as a logarithm, so a cost that is not a
+        // power of two rounds up to the next one. Every cost this crate
+        // constructs is a power of two; the rounding exists so that the
+        // conversion is total rather than fallible.
+        let log_memory = u8::try_from(32 - self.m_cost.saturating_sub(1).leading_zeros())
+            .unwrap_or(u8::MAX)
+            .max(1);
+
+        Argon2Profile {
+            log_memory,
+            passes: u8::try_from(self.t_cost).unwrap_or(u8::MAX),
+            lanes: u8::try_from(self.parallelism).unwrap_or(u8::MAX),
+        }
+    }
+
     fn derive_with_salt(&self, password: &[u8], salt: &[u8]) -> Result<MasterKey, KdfError> {
         if password.is_empty() {
             return Err(KdfError::EmptyPassword);

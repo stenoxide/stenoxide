@@ -50,12 +50,14 @@ const STC_EFFICIENCY: f32 = 0.85;
 /// Bytes of Poly1305 tag carried inside the embedded bits.
 const MAC_OVERHEAD_BYTES: usize = 16;
 
-/// Bytes of ML-KEM-1024 ciphertext carried alongside an asymmetric payload.
+/// Bytes of X-Wing ciphertext carried alongside an asymmetric payload.
 ///
 /// The recipient decapsulates it to recover the message key, so it must travel
-/// inside the container and comes out of the same budget as the payload.
+/// inside the container and comes out of the same budget as the payload. Taken
+/// from the module that defines the exchange rather than restated here, so the
+/// capacity and the transport can never disagree about its size.
 #[cfg(feature = "pqc")]
-const ML_KEM_1024_CIPHERTEXT_BYTES: usize = 1568;
+use crate::crypto::kem::KEM_CIPHERTEXT_BYTES;
 
 /// Bits in a byte, named where the conversion happens.
 const BITS_PER_BYTE: usize = 8;
@@ -100,7 +102,7 @@ pub enum EmbeddingMode {
     /// ciphertext and its tag is embedded.
     #[default]
     Symmetric,
-    /// The message key is encapsulated to the recipient's ML-KEM-1024 public
+    /// The message key is encapsulated to the recipient's X-Wing public
     /// key, and the resulting ciphertext is embedded with the payload.
     #[cfg(feature = "pqc")]
     AsymmetricPqc,
@@ -115,7 +117,7 @@ impl EmbeddingMode {
         match self {
             EmbeddingMode::Symmetric => 0,
             #[cfg(feature = "pqc")]
-            EmbeddingMode::AsymmetricPqc => ML_KEM_1024_CIPHERTEXT_BYTES,
+            EmbeddingMode::AsymmetricPqc => KEM_CIPHERTEXT_BYTES,
         }
     }
 }

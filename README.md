@@ -127,21 +127,21 @@ lets a sender hide a message for the holder of a published key, with no password
 agreed beforehand, and it is a **weaker hiding place than the password mode**.
 
 The encapsulation that carries the message key has to be findable by a receiver
-who does not yet have that key. Its 1568 bytes are therefore ordered by a seed
+who does not yet have that key. Its 1120 bytes are therefore ordered by a seed
 computed from the container and the recipient's public key, which is to say by
 something a holder of that public key can compute too. They are still placed
 where the cost map sends them, and their content is indistinguishable from
 noise, but their positions are not secret from such a holder. A detector aimed
-at twelve thousand known bits is far stronger than one spread over four
+at nine thousand known bits is far stronger than one spread over four
 megapixels, so against the adversary named above this mode may be the difference
-between undetectable and detected. It also carries 1568 bytes less than the same
+between undetectable and detected. It also carries 1120 bytes less than the same
 container carries under a password.
 
 The optional label, asked for at the terminal by `embed --label`, enters that
 seed and puts the region back out of reach of anybody who does not know it.
 **It is not a password.** It protects neither confidentiality nor authenticity,
 both of which rest entirely on the encapsulation; it decides only *where* those
-1568 bytes hide. It can be short and memorable, and if it leaks nothing is
+1120 bytes hide. It can be short and memorable, and if it leaks nothing is
 decrypted — only the location is learned, and only by somebody who already holds
 that image. The receiver passes `--label` to `extract` and types the same word.
 Whether a label was used at all is not observable: two stego images, one
@@ -413,6 +413,24 @@ stenoxide generate --output container.png --input big.bin --width 2500 --height 
 
 The refusal printed when a payload does not fit already names a size that would
 hold it, so this is rarely a number you have to work out yourself.
+
+For a split, `generate` is where the set's images come from: there is no
+command that draws and distributes in one step, each invocation makes a single
+container, and `embed` accepts synthetic pictures like any other. Generate as
+many as the set needs and pass them all to one `embed`:
+
+```sh
+stenoxide generate --output a.png --width 2500 --height 2500
+stenoxide generate --output b.png --width 2500 --height 2500
+stenoxide generate --output c.png --width 2500 --height 2500
+stenoxide embed --input a.png --input b.png --input c.png \
+                --output a-out.png --output b-out.png --output c-out.png \
+                --threshold 2 --payload notes.txt
+```
+
+Under a threshold, every image carries the whole message, so size each
+container for it on its own; in a plain split the capacities add up, and three
+default 2000x2000 containers already admit about 24 KB.
 
 It is a different construction, not a convenience. Each sample of the image is
 drawn from the texture's own distribution *conditioned* on the ciphertext bit it

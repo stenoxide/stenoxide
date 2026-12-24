@@ -303,9 +303,17 @@ def run(args):
     print(f"{usable} usable pairs")
 
 
-def auc(negative, positive):
-    """Area under the ROC curve, ties counted as half."""
-    difference = positive[:, None] - negative[None, :]
+def auc(negative, positive, source=None):
+    """Area under the ROC curve, ties counted as half.
+
+    A cover is never compared with its own stego image: the adversary sees one
+    file, not both, and with few pairs those matched comparisons alone lift a
+    detector that cannot tell photographs apart above one half. `source` names
+    the photograph behind each score, which a bootstrap resample repeats.
+    """
+    if source is None:
+        source = np.arange(len(negative))
+    difference = (positive[:, None] - negative[None, :])[source[:, None] != source[None, :]]
     return float((difference > 0).mean() + 0.5 * (difference == 0).mean())
 
 
@@ -341,11 +349,17 @@ def report(args):
         for detector in DETECTORS:
             negative = np.array([float(table["cover"][i][detector]) for i in images])
             positive = np.array([float(table[variant][i][detector]) for i in images])
+            estimates = (
+                (auc(negative, positive), [auc(negative[s], positive[s], s) for s in resamples]),
+                (
+                    error_probability(negative, positive),
+                    [error_probability(negative[s], positive[s]) for s in resamples],
+                ),
+            )
             cells = []
-            for metric in (auc, error_probability):
-                samples = [metric(negative[s], positive[s]) for s in resamples]
+            for value, samples in estimates:
                 low, high = np.percentile(samples, [2.5, 97.5])
-                cells.append(f"{metric(negative, positive):.3f} [{low:.3f}, {high:.3f}]")
+                cells.append(f"{value:.3f} [{low:.3f}, {high:.3f}]")
             print(f"| {variant} | {changed:.0f} | {detector} | {cells[0]} | {cells[1]} |")
 
 

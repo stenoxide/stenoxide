@@ -203,7 +203,8 @@ model after another), develops them with the camera white balance, takes a
 2000x2000 crop, and scores each cover against the `stenoxide` output, a
 reference HILL simulator at 0.005 to 0.4 bits per pixel per channel, and naive
 LSB replacement. The HILL and LSB rows are the positive controls: a detector
-that stays at chance on them says nothing about `stenoxide`.
+that stays at chance on them says nothing about `stenoxide`. A cover is never
+compared with its own stego image in the AUC: the adversary sees one file.
 
 It needs Python 3.11, `tensorflow-cpu` 2.15, `efficientnet`, `rawpy`, `numpy`
 1.x, `scipy`, `pillow`, `imageio`, `h5py`, `python-magic`, and a clone of

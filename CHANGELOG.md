@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0] - 2026-12-24
+
+### Breaking Changes
+- **crypto**: adopt x-wing and version key files (#43) — [@adrian-cancio](https://github.com/adrian-cancio) ([`d1df43e`](https://github.com/stenoxide/stenoxide/commit/d1df43eed669700c5c5fb62421648f0d3e052276))
+
+### Other Changes
+- cover threshold extraction and the generate-split flow — [@adrian-cancio](https://github.com/adrian-cancio) ([`91a7322`](https://github.com/stenoxide/stenoxide/commit/91a7322e83310a1a9577353f14cf7ad7f884e3c8))
+
+### Dependencies
+- **deps**: update dependencies with security advisories (#45) — [@adrian-cancio](https://github.com/adrian-cancio) ([`9d64165`](https://github.com/stenoxide/stenoxide/commit/9d64165496dc7af2bbac103d25a0f62dd8c7a4a6))
+
 ## [3.31.2] - 2026-08-10
 
 ### Features

@@ -29,9 +29,12 @@ for image in debian:11 debian:stable ubuntu:20.04 ubuntu:latest; do
   run "$image" 'rm -f /etc/dpkg/dpkg.cfg.d/excludes /etc/dpkg/dpkg.cfg.d/docker
 dpkg -i /dist/*.deb'
 done
-for image in almalinux:9 fedora:latest opensuse/tumbleweed; do
-  run "$image" 'rpm -i --includedocs /dist/*.rpm'
+# The package managers rather than `rpm -i`: the packages are unsigned, which
+# recent versions of rpm refuse and these front ends accept for a local file.
+for image in almalinux:9 fedora:latest; do
+  run "$image" 'dnf install -y --setopt=tsflags= /dist/*.rpm'
 done
+run opensuse/tumbleweed 'zypper --non-interactive install --allow-unsigned-rpm /dist/*.rpm'
 run alpine:latest 'apk add --allow-untrusted --no-network /dist/*.apk'
 # The official Arch image is published for x86_64 only.
 if [ "$arch" = x86_64 ]; then

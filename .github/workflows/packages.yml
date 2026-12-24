@@ -29,6 +29,8 @@ jobs:
     name: Package ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
+      # A failure on one architecture must not hide the result of the other.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest

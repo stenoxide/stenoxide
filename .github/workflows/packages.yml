@@ -1,0 +1,64 @@
+name: Linux packages
+
+# Called by the release, and run on its own for pull requests that can change
+# what gets packaged, so that a packaging defect shows up before a release
+# depends on it.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build
+        type: string
+        required: true
+  pull_request:
+    branches: [main, stable]
+    paths:
+      - packaging/**
+      - .github/workflows/packages.yml
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - Cargo.lock
+      - stenoxide-cli/Cargo.toml
+      - stenoxide-core/Cargo.toml
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Package ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # A failure on one architecture must not hide the result of the other.
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Empty on a pull request, which checks out its merge ref.
+          ref: ${{ inputs.ref }}
+
+      - name: Build against glibc
+        run: bash packaging/build.sh gnu "$RUNNER_TEMP/gnu"
+
+      - name: Build the static binary
+        run: bash packaging/build.sh musl "$RUNNER_TEMP/musl"
+
+      - name: Package
+        run: >-
+          bash packaging/package.sh "$RUNNER_TEMP/gnu/stenoxide"
+          "$RUNNER_TEMP/musl/stenoxide" ${{ matrix.arch }} dist
+
+      - name: Install on each distribution
+        run: bash packaging/smoke-test.sh dist ${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/

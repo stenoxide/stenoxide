@@ -278,11 +278,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            binary: stenoxide
-            asset: stenoxide-linux-x86_64
-
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             binary: stenoxide.exe
@@ -329,9 +324,21 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
 
+  # Linux has a workflow of its own: it builds two binaries, ships native
+  # packages too, and the same steps have to be runnable on a pull request.
+  linux:
+    name: Linux
+    needs: release
+    if: needs.release.outputs.release == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packages.yml
+    with:
+      ref: ${{ needs.release.outputs.sha }}
+
   github-release:
     name: Create GitHub Release
-    needs: [release, build]
+    needs: [release, build, linux]
     if: needs.release.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -348,6 +355,12 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts/
+          # One flat directory, so the checksum file names the assets as they
+          # are downloaded.
+          merge-multiple: true
+
+      - name: Checksum the assets
+        run: cd artifacts && sha256sum -- * > SHA256SUMS
 
       # Written to a file rather than a step output: release notes are
       # multi-line and would not survive interpolation into a YAML scalar.
@@ -373,7 +386,7 @@ jobs:
           target_commitish: ${{ needs.release.outputs.sha }}
           name: stenoxide v${{ needs.release.outputs.next_version }}
           body_path: release-notes.md
-          files: artifacts/**/*
+          files: artifacts/*
           draft: false
           prerelease: false
 

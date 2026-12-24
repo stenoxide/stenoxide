@@ -1,0 +1,31 @@
+name: Bench libc
+
+on:
+  push:
+    branches: [bench/linux-libc]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked -p stenoxide-cli
+      - run: bash packaging/build-static.sh "$RUNNER_TEMP/build"
+      - run: python3 bench/compare.py target/release/stenoxide "$RUNNER_TEMP/build/stenoxide" bench-${{ matrix.arch }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.arch }}
+          path: bench-${{ matrix.arch }}.json

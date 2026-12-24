@@ -39,6 +39,13 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace -- -D warnings
 
+      # The public-key mode is behind a feature that no default build enables,
+      # yet its source is published and `cargo install --features pqc` builds
+      # it, so it is linted and tested alongside the default build rather than
+      # instead of it. `--all-targets` reaches the gated tests too.
+      - name: cargo clippy (pqc)
+        run: cargo clippy --workspace --all-targets --features pqc -- -D warnings
+
       # The suite and the coverage floor are the expensive half of this job:
       # together with the `cargo install` below they were most of the minutes
       # every `main` pull request would spend, against a 2,000 minute monthly
@@ -61,6 +68,10 @@ jobs:
       - name: cargo test
         if: github.base_ref == 'stable'
         run: cargo test --workspace --release
+
+      - name: cargo test (pqc)
+        if: github.base_ref == 'stable'
+        run: cargo test --workspace --release --features pqc
 
       - name: Install cargo-llvm-cov
         if: github.base_ref == 'stable'

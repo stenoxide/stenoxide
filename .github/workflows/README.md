@@ -64,7 +64,9 @@ it goes.
 | Step | What it guarantees | `main` | `stable` |
 |------|--------------------|:------:|:--------:|
 | `cargo clippy --workspace -- -D warnings` | No lint warning survives. | yes | yes |
+| `cargo clippy --workspace --all-targets --features pqc -- -D warnings` | The same, with the public-key mode compiled in. | yes | yes |
 | `cargo test --workspace` | The unit and integration suites pass. | no | yes |
+| `cargo test --workspace --features pqc` | The same, with the public-key mode compiled in. | no | yes |
 | `cargo llvm-cov --fail-under-lines 90` | Line coverage of the workspace stays at or above 90%. | no | yes |
 | `cargo audit` | No dependency carries a known advisory. | no | yes |
 | `cargo publish --workspace --dry-run` | Both crates package cleanly and would upload. | no | yes |

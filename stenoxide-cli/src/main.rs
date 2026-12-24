@@ -183,6 +183,15 @@ mod payload;
 mod progress;
 mod scan;
 
+/// The allocator of the static Linux binary.
+///
+/// The one musl ships serialises on a lock that the parallel stages of the
+/// pipeline contend for, which makes them measurably slower than on the other
+/// platforms. Those keep the allocator of their system.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// The one thing the user is told when extraction fails, whatever the cause.
 ///
 /// See the module documentation: distinguishing a wrong password from an image

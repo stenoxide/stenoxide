@@ -28,6 +28,9 @@ rpassword.workspace = true
 zeroize.workspace = true
 indicatif.workspace = true
 
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true
+
 [dev-dependencies]
 # The `test-utils` feature carries the container generator both suites of this
 # workspace build their fixtures from. It is a dev-dependency on the same path

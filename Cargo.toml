@@ -95,6 +95,8 @@ x25519-dalek = { version = "3.0", features = ["static_secrets"] }
 shake = "0.1"
 cc = "1.4"
 clap = { version = "4.6", features = ["derive"] }
+# The allocator of the static Linux binary; see `stenoxide-cli/src/main.rs`.
+mimalloc = "0.1"
 # Both are released from the `clap` repository and track the same minimum
 # compiler as the version of `clap` above, which is what makes them safe to
 # take: neither raises the MSRV recorded in this manifest.

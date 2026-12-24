@@ -1,8 +1,12 @@
-"""Times two builds of the CLI, interleaved. usage: compare.py GNU MUSL OUT_JSON"""
+"""Times builds of the CLI, interleaved. usage: compare.py OUT_JSON NAME=PATH...
+
+The first build is the baseline of the ratios.
+"""
 import json, os, pty, shutil, statistics, sys, tempfile, time
 
-bins = {"gnu": os.path.realpath(sys.argv[1]), "musl": os.path.realpath(sys.argv[2])}
-REPETITIONS = 10
+bins = {name: os.path.realpath(path) for name, path in (a.split("=", 1) for a in sys.argv[2:])}
+baseline = next(iter(bins))
+REPETITIONS = 16
 work = tempfile.mkdtemp()
 
 
@@ -39,8 +43,8 @@ with open(secret, "w") as handle:
 # and scan do the same work in each.
 cover = os.path.join(work, "cover.png")
 stego = os.path.join(work, "stego.png")
-run("gnu", "generate", "-o", cover, "-p", secret)
-run("gnu", "embed", "-i", cover, "-o", stego, "-p", secret)
+run(baseline, "generate", "-o", cover, "-p", secret)
+run(baseline, "embed", "-i", cover, "-o", stego, "-p", secret)
 library = os.path.join(work, "library")
 os.mkdir(library)
 for index in range(16):
@@ -54,14 +58,15 @@ operations = {
 }
 samples = []
 for repetition in range(REPETITIONS):
-    order = ["gnu", "musl"] if repetition % 2 == 0 else ["musl", "gnu"]
+    shift = repetition % len(bins)
+    order = list(bins)[shift:] + list(bins)[:shift]
     for operation, args in operations.items():
         for build in order:
             samples.append({"operation": operation, "build": build, "repetition": repetition,
                             **run(build, *args)})
         print(repetition, operation, flush=True)
 
-with open(sys.argv[3], "w") as handle:
+with open(sys.argv[1], "w") as handle:
     json.dump({"cpus": os.cpu_count(), "samples": samples}, handle, indent=1)
 
 print(f"cpus={os.cpu_count()} n={REPETITIONS}")
@@ -72,6 +77,7 @@ for operation in operations:
         row[build] = {key: statistics.median(s[key] for s in mine) for key in ("wall", "cpu", "rss_kib")}
         row[build]["min"] = min(s["wall"] for s in mine)
         row[build]["max"] = max(s["wall"] for s in mine)
-    print(f"RESULT {operation:8} " + " ".join(
-        f"{b}: {v['wall']:.3f}s [{v['min']:.3f}-{v['max']:.3f}] cpu={v['cpu']:.3f}s rss={v['rss_kib'] // 1024}MiB"
-        for b, v in row.items()) + f" ratio={row['musl']['wall'] / row['gnu']['wall']:.3f}")
+    for build, v in row.items():
+        print(f"RESULT {operation:8} {build:14} {v['wall']:.3f}s [{v['min']:.3f}-{v['max']:.3f}] "
+              f"cpu={v['cpu']:.3f}s rss={int(v['rss_kib']) // 1024}MiB "
+              f"ratio={v['wall'] / row[baseline]['wall']:.3f}")

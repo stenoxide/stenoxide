@@ -22,9 +22,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # The tree without the allocator change, so that its effect can be told
+      # apart from that of the C library.
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/linux-packages
+          path: plain
       - run: cargo build --release --locked -p stenoxide-cli
-      - run: bash packaging/build-static.sh "$RUNNER_TEMP/build"
-      - run: python3 bench/compare.py target/release/stenoxide "$RUNNER_TEMP/build/stenoxide" bench-${{ matrix.arch }}.json
+        working-directory: plain
+      - run: bash plain/packaging/build-static.sh "$RUNNER_TEMP/musl"
+      - run: bash packaging/build-static.sh "$RUNNER_TEMP/mimalloc"
+      - name: Build against the glibc of Debian 11
+        run: |
+          mkdir -p "$RUNNER_TEMP/old"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD/plain:/src:ro" -v "$RUNNER_TEMP/old:/out" -w /src \
+            -e CARGO_HOME=/out/cargo-home -e CARGO_TARGET_DIR=/out/target \
+            rust:1-bullseye cargo build --release --locked -p stenoxide-cli
+      - run: >-
+          python3 bench/compare.py bench-${{ matrix.arch }}.json
+          gnu=plain/target/release/stenoxide
+          gnu-bullseye="$RUNNER_TEMP/old/target/release/stenoxide"
+          musl="$RUNNER_TEMP/musl/stenoxide"
+          musl-mimalloc="$RUNNER_TEMP/mimalloc/stenoxide"
       - uses: actions/upload-artifact@v4
         with:
           name: bench-${{ matrix.arch }}

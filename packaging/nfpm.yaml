@@ -1,0 +1,54 @@
+# Read by packaging/package.sh, which runs nfpm from a staging directory holding
+# the files named below. The binary is statically linked, so no format declares
+# a dependency.
+name: stenoxide
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${VERSION}
+release: "1"
+section: utils
+priority: optional
+maintainer: Adrián Cancio <49328080+adrian-cancio@users.noreply.github.com>
+description: Command-line tool for hiding encrypted messages inside images
+homepage: https://github.com/stenoxide/stenoxide
+license: Apache-2.0
+
+contents:
+  - src: stenoxide
+    dst: /usr/bin/stenoxide
+    file_info:
+      mode: 0755
+  - src: stenoxide.1.gz
+    dst: /usr/share/man/man1/stenoxide.1.gz
+  - src: completions/stenoxide
+    dst: /usr/share/bash-completion/completions/stenoxide
+  - src: completions/stenoxide.fish
+    dst: /usr/share/fish/vendor_completions.d/stenoxide.fish
+
+  # Debian and its derivatives look for packaged zsh completions, and for the
+  # licence text, somewhere other than the rest do.
+  - src: completions/_stenoxide
+    dst: /usr/share/zsh/vendor-completions/_stenoxide
+    packager: deb
+  - src: completions/_stenoxide
+    dst: /usr/share/zsh/site-functions/_stenoxide
+    packager: rpm
+  - src: completions/_stenoxide
+    dst: /usr/share/zsh/site-functions/_stenoxide
+    packager: apk
+  - src: completions/_stenoxide
+    dst: /usr/share/zsh/site-functions/_stenoxide
+    packager: archlinux
+  - src: LICENSE
+    dst: /usr/share/doc/stenoxide/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/stenoxide/LICENSE
+    packager: rpm
+    type: license
+  - src: LICENSE
+    dst: /usr/share/licenses/stenoxide/LICENSE
+    packager: apk
+  - src: LICENSE
+    dst: /usr/share/licenses/stenoxide/LICENSE
+    packager: archlinux

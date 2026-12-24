@@ -97,9 +97,10 @@ pull request does nothing). It performs, in order:
 1. **Version.** Computed from the commit subjects since the last tag.
 2. **Changelog.** A new section is prepended to `CHANGELOG.md`.
 3. **Commit.** `chore: release vX.Y.Z [skip ci]`, pushed to `stable`.
-4. **Build.** Three release binaries, in parallel, from that commit.
-5. **GitHub Release.** Created with the three binaries attached and this
-   version's changelog section as the body. **This is what creates the tag**,
+4. **Build.** The release binaries and Linux packages, in parallel, from that
+   commit.
+5. **GitHub Release.** Created with those assets and their checksums attached
+   and this version's changelog section as the body. **This is what creates the tag**,
    on the release commit.
 6. **crates.io.** `cargo publish --workspace`, which orders the two crates by
    their dependency graph and waits for the registry to index `stenoxide-core`
@@ -381,12 +382,20 @@ For everyone else — collaborators, forks, Dependabot — the gate is absolute.
 
 ## Platforms built
 
-| Target | Runner | Asset |
-|--------|--------|-------|
-| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `stenoxide-linux-x86_64` |
+| Target | Runner | Assets |
+|--------|--------|--------|
+| `x86_64-unknown-linux-musl` | `ubuntu-latest` | `stenoxide-linux-x86_64`, tarball, `.deb`, `.rpm`, `.apk`, Arch package |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | `stenoxide-linux-aarch64` and the same set |
 | `x86_64-pc-windows-msvc` | `windows-latest` | `stenoxide-windows-x86_64.exe` |
 | `aarch64-apple-darwin` | `macos-latest` | `stenoxide-macos-arm64` |
 
-All three are built with `cargo build --release` from the release commit — the
-same commit the tag is put on once they succeed — so the binaries attached to a
-GitHub Release are exactly the source that was tagged and published.
+All are built from the release commit — the same commit the tag is put on once
+they succeed — so the assets attached to a GitHub Release are exactly the source
+that was tagged and published. `SHA256SUMS` lists every one of them.
+
+The Linux assets come from `packages.yml`, which the release calls and which
+also runs on its own for pull requests touching the packaging or the manifests.
+It builds a static binary with `packaging/build-static.sh`, packages it with
+`packaging/package.sh` and installs each package in a clean container with
+`packaging/smoke-test.sh`. The three scripts run locally as they do in CI and
+need only Docker and `curl`.

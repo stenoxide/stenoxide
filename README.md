@@ -161,10 +161,25 @@ has a better chance of flagging.
 cargo install stenoxide-cli
 ```
 
-Prebuilt binaries for Linux (`x86_64`), Windows (`x86_64`) and macOS (Apple
-silicon) are attached to every [GitHub
+Prebuilt binaries for Linux (`x86_64`, `aarch64`), Windows (`x86_64`) and macOS
+(Apple silicon) are attached to every [GitHub
 release](https://github.com/stenoxide/stenoxide/releases) if you would rather
-not compile.
+not compile. The Linux ones are statically linked and run on any distribution.
+
+The same release carries native packages, which also install the manual page and
+the shell completions:
+
+```sh
+sudo apt install ./stenoxide_*.deb                      # Debian, Ubuntu
+sudo dnf install ./stenoxide-*.rpm                      # Fedora, RHEL
+sudo zypper install --allow-unsigned-rpm ./stenoxide-*.rpm   # openSUSE
+sudo apk add --allow-untrusted ./stenoxide_*.apk        # Alpine
+sudo pacman -U ./stenoxide-*.pkg.tar.zst                # Arch
+```
+
+The packages are not signed and come from no repository, so upgrading means
+installing the newer file. `SHA256SUMS` in the release lets you check what you
+downloaded.
 
 Tab completion and the manual page are written on demand, as the artifact and
 nothing else, so both can be sourced or redirected directly:

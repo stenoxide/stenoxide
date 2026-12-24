@@ -24,6 +24,7 @@ import ssl
 import sys
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -281,6 +282,8 @@ def run(args):
                 path, image = stego_path, np.array(Image.open(stego_path).convert("RGB"))
             else:
                 kind, rate = variant.split("-")
+                # One stream per variant, so that a resumed run draws the same.
+                rng = np.random.default_rng([SEED, number, zlib.crc32(variant.encode())])
                 if kind == "hill":
                     image = simulate_hill(pixels, costs, float(rate), rng)
                 else:

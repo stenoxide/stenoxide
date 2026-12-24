@@ -201,7 +201,7 @@ Measures how well the embedding can be detected on real photographs that were
 never compressed. It downloads ALASKA#2 RAW files (CC BY-NC-ND, one camera
 model after another), develops them with the camera white balance, takes a
 2000x2000 crop, and scores each cover against the `stenoxide` output, a
-reference HILL simulator at 0.02 to 0.4 bits per pixel per channel, and naive
+reference HILL simulator at 0.005 to 0.4 bits per pixel per channel, and naive
 LSB replacement. The HILL and LSB rows are the positive controls: a detector
 that stays at chance on them says nothing about `stenoxide`.
 

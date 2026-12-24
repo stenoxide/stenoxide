@@ -33,7 +33,7 @@ PAIRS = 50
 SIDE = 2000
 # About 94 % of what a 2000x2000 container admits, incompressible.
 PAYLOAD_BYTES = 8000
-HILL_RATES = (0.02, 0.05, 0.1, 0.2, 0.4)
+HILL_RATES = (0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4)
 LSB_RATE = 0.1
 SEED = 20261224
 # The first network learnt from RAW files; the other two from decoded JPEGs.

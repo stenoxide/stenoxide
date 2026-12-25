@@ -90,12 +90,12 @@
 //!   nothing. The capacity the caller is told, and the capacity a payload is
 //!   judged against, are both lower by exactly that much.
 //!
-//! Placing the encapsulation at a position anyone can compute costs nothing in
-//! this mode, and it is worth being precise about why: no sample is modified,
-//! so there is no change whose density an analyst could measure over the region
-//! they have located. The same layout in a container a payload was *embedded*
-//! into would hand a steganalyst a known set of positions to aim a targeted
-//! test at, which is a real cost and a different problem.
+//! The encapsulation sits at a position anyone can compute. No sample is
+//! modified, so there is no change whose density could be measured there, but
+//! the guarantee above does not cover those bytes: it needs a uniform carrier
+//! bit, and an X-Wing ciphertext is not uniform. It has a fixed bit and its
+//! lattice part has a measurable bias, so this container can be told from one
+//! that carries nothing.
 //!
 //! # The seed is key material
 //!

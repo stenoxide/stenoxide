@@ -38,23 +38,21 @@
 //! that carries the message key has to be findable by somebody who does not yet
 //! have that key, so its 1120 bytes are ordered by a seed anybody can compute
 //! from the container and the public key. They are still placed by the cost
-//! map, and their content is indistinguishable from noise, but their *positions*
-//! are not secret from a holder of the public key. A test aimed at nine thousand
-//! known bits is far stronger than one spread over four megapixels, so this
-//! mode is, in undetectability, the weaker of the two. It also carries 1120
-//! bytes less.
+//! map, but their *positions* are not secret from a holder of the public key,
+//! and their content is not indistinguishable from noise: an X-Wing ciphertext
+//! has a fixed bit and a measurable bias. Without a label such a holder can tell
+//! that the image carries a message for that key, so this mode is, in
+//! undetectability, much the weaker of the two. It also carries 1096 bytes
+//! less.
 //!
 //! `--label` asks at the terminal for a word that enters that seed, which puts
 //! the region back out of reach of anybody who does not know it. It is not a
 //! password: it protects neither the message's confidentiality nor its
-//! authenticity, both of which rest entirely on the encapsulation. It can be
-//! short and memorable, and if it leaks nothing is decrypted, only the region's
-//! location is learned, and only by somebody already holding that image. The
-//! receiver passes `--label` to `extract` and types the same word; a wrong one,
-//! or a forgotten one, ends in the same sentence every other extraction failure
-//! ends in. Whether a label was used is not observable from the outside: two
-//! stego images, one labelled and one not, are indistinguishable to anybody
-//! holding neither.
+//! authenticity, both of which rest entirely on the encapsulation. The receiver
+//! passes `--label` to `extract` and types the same word; a wrong one, or a
+//! forgotten one, ends in the same sentence every other extraction failure ends
+//! in. Because the hidden bytes are recognisable, a short or common label can be
+//! guessed by trying candidates against the image.
 //!
 //! Choose it when there is no channel to agree a password on. When there is
 //! one, the password mode is the better hiding place.
@@ -516,7 +514,7 @@ enum Command {
         /// EXPERIMENTAL. Public key file of the recipient, from stenoxide
         /// keygen. When given, no password is asked for: the message key is
         /// encapsulated to this key and travels inside the container, which
-        /// costs 1120 bytes of capacity.
+        /// costs about 1.1 KB of capacity.
         // No short form. The letters are spoken for and this flag is too new to
         // spend one of the few that are left; see the map on this enum.
         #[cfg(feature = "pqc")]
@@ -778,7 +776,7 @@ enum EmbedSecret {
 /// what `scan` told them an hour ago.
 #[cfg(feature = "pqc")]
 const RECIPIENT_CAPACITY_NOTICE: &str = concat!(
-    "Public-key mode: the key transport takes 1120 bytes of this container's\n",
+    "Public-key mode: the key transport takes about 1.1 KB of this container's\n",
     "capacity, so it carries that much less than `scan` reported for it.",
 );
 
@@ -1329,7 +1327,7 @@ fn threshold_notice(threshold: usize, total: usize) -> String {
         "Any {threshold} of these {total} images recover the message; up to {} may be lost.\n\
          Each of them carries a share of the whole message, so the set holds no more than \
          one\n\
-         image would. Fewer than {threshold} recover nothing at all, whoever holds them.\n\
+         image would. Fewer than {threshold} do not recover the message.\n\
          Nothing about the split is written in the file names: name them however you like.",
         total - threshold
     )
@@ -2157,7 +2155,7 @@ fn write_artifact(bytes: &[u8], what: &str) -> Result<(), String> {
 ///
 /// The salt is returned rather than discarded because the gate below already
 /// computes it, and because it is the only thing that can tell a caller holding
-/// two containers that they are one container: the key and the nonce come from
+/// two containers that they are one container: the key and the positions come from
 /// this value and the password, so two images that produce it are
 /// indistinguishable to the derivation. `scan` uses it for exactly that.
 ///

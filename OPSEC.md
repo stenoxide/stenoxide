@@ -13,12 +13,13 @@ is computationally infeasible, and no amount of hardware changes that — what
 hardware buys an attacker is guesses per second against your password, not a way
 around the cipher.
 
-**A good container makes the embedding hard to find.** The payload is placed by
+**A good container makes the embedding harder to find.** The payload is placed by
 a Syndrome-Trellis coder steered by a HILL cost map, at a rate capped at 0.02
 bits per pixel, in an order nobody without the key can reproduce. A forensic
 laboratory running modern CNN steganalysis against the stego image alone,
-without the original cover and without the password, has significant difficulty
-confirming that anything is there.
+without the original cover and without the password, is the adversary this is
+designed against. How much difficulty it really has has not been established by
+a large-scale measurement, so do not stake more than you can afford on it.
 
 **A failure tells the attacker nothing.** Extraction reports a wrong password,
 an image that never carried a payload, and a payload damaged in transit with the
@@ -53,17 +54,18 @@ built to survive an adversary who can compel you.
 > ### One image + one password = one message.
 > ### Never reuse the combination.
 
-**Why.** Both the encryption key and the nonce are derived deterministically
-from the container image and your password, and from nothing else. There is no
-random component anywhere in that derivation — that is what lets the recipient
-recompute everything from the image alone, and it is the reason nothing but
-payload bits travel in the container.
+**Why.** The encryption key and the positions the payload is hidden in are
+derived from the container image and your password, and from nothing else —
+that is what lets the recipient recompute everything from the image alone. Two
+messages under one pair therefore land in the same places. Somebody holding both
+stego images can lay one over the other: where they differ is where something
+was written, and the fact of the hiding is out.
 
-The consequence is that the same image and the same password always produce the
-same key *and the same nonce*. Encrypting two different messages under one
-key-and-nonce pair is the single mistake that breaks a stream cipher outright:
-an attacker who holds both images can combine them and recover the relationship
-between the two messages without touching the key at all. Both messages fall.
+The nonce is computed from the message itself and travels inside the payload, so
+two different messages do not share a keystream. **Releases up to 4.0.0 derived
+the nonce from the image and password as well.** For messages hidden with those,
+reusing a pair is far worse: an attacker who holds both images recovers the
+relationship between the two messages without touching the key, and both fall.
 
 ### "The same image" does not mean "the same file"
 
@@ -138,10 +140,10 @@ equal it names them together:
         ./photos/beach-02.png
 
       The key is derived from what the image looks like and from your password,
-      so hiding a message in two of these under one password encrypts both under
-      the same key, and anyone holding the two images can then recover what they
-      say. Give each image its own password, or use only one image from each
-      group.
+      so hiding a message in two of these under one password puts both in the
+      same places, and anyone holding the two images can then see that they
+      carry one. Give each image its own password, or use only one image from
+      each group.
 
 Read it as a list of sets, one per blank-separated block: every file inside a
 block is the same container as every other file in that block. The files are
@@ -192,13 +194,15 @@ container, it says so; see the rule above for why that matters.
   to hide a change.
 - PNG that has never been through a JPEG.
 
-**A bad container** — stenoxide refuses most of these outright:
+**A bad container** — stenoxide refuses some of these, not all:
 
 - **Anything that was ever a JPEG.** Converting a JPEG to PNG does not undo the
   compression; the 8x8 block grid survives it and is refused.
 - **Large smooth areas.** Sky, walls, plain backgrounds, skin, studio
   backdrops, shallow depth-of-field blur. A change in a smooth region has
-  nothing to hide behind.
+  nothing to hide behind. **Do not expect the tool to refuse these.** A
+  photograph that is mostly blurred is accepted, and the whole message is then
+  packed into the sharp part, at a far higher density than usual.
 - **Any image downloaded from the internet.** This one is not about texture and
   stenoxide cannot detect it. If the adversary can find the original, they
   subtract the two images and every changed pixel is visible at once. No
@@ -277,8 +281,8 @@ milliseconds, rather than attempted. The limit is far above any camera: a
 Between those two bounds, larger is strictly better: more capacity, and the same
 message spread thinner.
 
-**Why texture, and why smooth images are rejected.** Two independent parts of
-the system want the same thing, for different reasons.
+**Why texture.** Two independent parts of the system want it, for different
+reasons.
 
 The cost model asks where a change would be least visible, and the answer is
 always: where there is already something going on. A modified pixel in dense
@@ -295,8 +299,10 @@ smooth image concentrates nearly all its energy in a handful of low frequencies,
 leaving the rest piled up around a near-zero median. Coefficients sitting that
 close to the boundary can be pushed across it by the smallest change, and if one
 flips, the salt changes, the key changes, and the message is unrecoverable — by
-anyone, including you. So an image without texture is refused before anything is
-embedded, rather than producing a stego image that silently cannot be read back.
+anyone, including you. So an image that is flat all over is refused before
+anything is embedded, rather than producing a stego image that silently cannot
+be read back. This check is about reading the message back, not about hiding it:
+a photograph with large smooth areas can pass it.
 
 **Why some PNGs are refused for their pixel layout.** 8-bit RGB and RGBA,
 16-bit RGB, and 8-bit grayscale are accepted; the rarer layouts a PNG can carry,
@@ -334,7 +340,9 @@ distribution exactly, so a container generated around a message and a container
 generated around nothing are draws from **one** distribution. There is no
 statistic that separates them, no detector that beats a coin toss, and no future
 model that changes it — not because the difference is well hidden but because
-there is no difference.
+there is no difference. **This is the password mode.** Built for a recipient's
+public key, the head of the container holds a key encapsulation that is not
+uniformly random, and it can be told from a container built around nothing.
 
 That also lifts the rate cap, which exists only because the sender does not know
 a photograph's statistics. Here the sender *is* the distribution, so every sample
@@ -448,6 +456,10 @@ intercepts one of them has a fragment of ciphertext that authenticates under no
 key they can reach and reveals nothing about the rest — not the message, not its
 length, not how many other pieces exist. What was previously one file to seize
 is now several, and taking all of them is a different problem from taking one.
+**That holds against somebody without the password.** With it, one image yields
+its fragment and the header in front of it: how many pieces there are, which one
+this is, and an identifier computed from the message, which is enough to confirm
+a guess at a short one.
 
 **What it costs, and this is the part people do not think about.** Three
 photographs sent to one person on one day are a pattern. The cover story that
@@ -467,11 +479,10 @@ that risk is now multiplied by the number of pieces.
 
 **Two photographs that look alike are refused, and you should not try to get
 around it.** The key is derived from what the image looks like, so two frames of
-one burst can produce the same key and the same nonce. Two fragments of one
-message under an identical keystream is the worst case there is, and the program
-refuses the set before asking for your passphrase rather than letting you cause
-it. Replace one of the photographs; `stenoxide scan` names the pairs it would
-refuse.
+one burst can produce the same key and hide their fragments in the same
+positions, which comparing them would reveal. The program refuses the set before
+asking for your passphrase rather than letting you cause it. Replace one of the
+photographs; `stenoxide scan` names the pairs it would refuse.
 
 ## What this system cannot protect against
 
@@ -499,9 +510,9 @@ the more dangerous error.
 
 In order of how much damage the mistake does:
 
-1. **Reusing an image-and-password pair.** Breaks the encryption outright — and
-   two pictures of the same thing count as one image, which is how this is
-   usually done by accident.
+1. **Reusing an image-and-password pair.** Lets anybody holding both images see
+   that they were modified — and two pictures of the same thing count as one
+   image, which is how this is usually done by accident.
 2. **Using a container that exists anywhere else.** Makes the embedding visible
    to anyone who finds the original.
 3. **Sending it through a channel that recompresses.** Destroys the payload.
@@ -517,21 +528,20 @@ rule.
 
 `embed --recipient` writes the key encapsulation into a region whose positions
 are derived from the container and the recipient's public key. Anybody holding
-that public key can recompute them, which hands a steganalyst roughly nine
-thousand bit positions known to carry payload. Nothing is decrypted by this —
-the encapsulation is indistinguishable from random — but a test aimed at known
-positions is far stronger than one spread across the whole image. Treat this
-mode as a trade of undetectability for the convenience of needing no prior
-channel, and prefer the password mode whenever you have one.
+that public key can recompute them and read the bytes stored there, and those
+bytes are **not** indistinguishable from random: an X-Wing ciphertext always
+has one particular bit at zero and its lattice part has a measurable bias. So a
+holder of the public key can tell, with only a few errors in a hundred, that an image carries a
+message for that key. Nothing is decrypted by this. But if the question "was
+anything sent?" matters to you, do not use this mode: prefer the password mode.
 
-`--label` mixes a word of your choosing into that derivation and takes the
-region back out of reach of anybody who does not know it. It is not a password:
-the message's confidentiality and authenticity do not depend on it in any way,
-and a leaked label costs you only the location of those bytes, and only against
-somebody who already holds the image. Pick something you and the receiver will
-both remember rather than something strong; a label neither of you can reproduce
-loses the message, and a strong one buys nothing a weak one does not.
+`--label` mixes a word of your choosing into that derivation, so finding the
+region takes the label too. It is not a password, and confidentiality and
+authenticity do not depend on it. It does not restore undetectability against a
+determined holder of the public key either: the recognisable bytes let them test
+candidate labels against the image, and no slow derivation stands in the way. A
+long random label resists that; a memorable word does not.
 
-A capacity note that follows from the above: a container carries 1120 bytes less
+A capacity note that follows from the above: a container carries 1096 bytes less
 under `--recipient` than `scan` reports for it. The refusal for an oversized
 payload says so, and `embed` warns before it asks for anything.

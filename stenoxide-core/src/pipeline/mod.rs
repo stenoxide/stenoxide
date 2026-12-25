@@ -567,7 +567,7 @@ where
                 capacity
                     .available_bytes()
                     .saturating_sub(frame::FRAME_OVERHEAD_BYTES)
-                    .saturating_sub(threshold::SHARE_HEADER_BYTES),
+                    .saturating_sub(threshold::SHARE_OVERHEAD_BYTES),
             );
             salts.push(salt);
         }

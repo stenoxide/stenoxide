@@ -41,24 +41,28 @@
 //!
 //! | Field | Width | Meaning |
 //! |-------|-------|---------|
-//! | version | 1 | [`FRAGMENT_FORMAT_VERSION`]. A reader that does not know the value refuses the set. |
+//! | version | 1 | [`FRAGMENT_FORMAT_VERSION`], or [`LEGACY_FRAGMENT_FORMAT_VERSION`] on a set written by an earlier release. A reader that does not know the value refuses the set. |
 //! | total | 1 | How many fragments the message was cut into, `1..=MAX_FRAGMENTS`. |
 //! | index | 2 | Which fragment this is, big-endian, `0..total`. |
-//! | set identifier | 16 | [`SET_ID_BYTES`] of SHA3-256 over the compressed message. |
+//! | set identifier | 16 | [`SET_ID_BYTES`] drawn from the system generator, once per split. |
 //!
 //! The set identifier is what keeps two unrelated messages from being
-//! reassembled into one. It is derived from the content, so every fragment of
-//! one message carries the same value and no fragment of another can; a piece
-//! that wandered in from a different message is refused rather than spliced in.
-//! It is not a secret and does not need to be — it never leaves the ciphertext,
-//! so nobody without the password sees it in the first place.
+//! reassembled into one: every fragment of one split carries the same value and
+//! no fragment of another does, so a piece that wandered in from a different
+//! set is refused rather than spliced in.
 //!
-//! Sixteen bytes of a 32-byte digest is a truncation, and a deliberate one: the
-//! identifier answers "did these fragments come from one message", not "which
-//! message is this", and it is compared only among the handful of fragments a
-//! user passes in one command. Against accidental collision 128 bits is
-//! overwhelming, and an adversary who could forge one would have had to forge
-//! the Poly1305 tag around it first.
+//! It says nothing about the message. Somebody with the password can read the
+//! header of a single fragment, and an identifier computed from the content
+//! would let them confirm a guess at a short message and link two sendings of
+//! it. Integrity does not depend on it either: every fragment arrives under its
+//! own Poly1305 tag.
+//!
+//! # The layout of earlier releases
+//!
+//! Releases up to 4.0.0 wrote version
+//! [`LEGACY_FRAGMENT_FORMAT_VERSION`], whose identifier is
+//! [`message_digest`] of the compressed message. Those sets are still read, and
+//! their reassembly is still checked against it.
 //!
 //! # Why the header is charged to the payload
 //!
@@ -66,16 +70,20 @@
 //! set. It is twenty bytes against several thousand, but a figure that was
 //! announced and then not honoured would be worse than a smaller one.
 
+use rand::rngs::SysRng;
+use rand::TryRng;
 use sha3::{Digest, Sha3_256};
 use zeroize::Zeroizing;
 
-/// Version of the fragment header this crate writes and accepts.
+/// Version of the fragment header this crate writes.
 ///
-/// A reader that meets any other value refuses the set outright. There is no
-/// negotiation and no compatibility path: the fragments of one message are
-/// produced by one program in one operation, so a mixture of versions is a
-/// mistake rather than a situation to accommodate.
-pub(crate) const FRAGMENT_FORMAT_VERSION: u8 = 1;
+/// A reader that meets a value it does not know refuses the set outright, and
+/// so is a set mixing two versions: the fragments of one message are produced
+/// by one program in one operation.
+pub(crate) const FRAGMENT_FORMAT_VERSION: u8 = 3;
+
+/// Version written by releases up to 4.0.0, still read.
+pub(crate) const LEGACY_FRAGMENT_FORMAT_VERSION: u8 = 1;
 
 /// Bytes of the set identifier carried by every fragment.
 ///
@@ -98,12 +106,12 @@ pub(crate) const FRAGMENT_HEADER_BYTES: usize = 1 + 1 + 2 + SET_ID_BYTES;
 /// going to happen and still leaves the header the size it is.
 pub(crate) const MAX_FRAGMENTS: usize = u8::MAX as usize;
 
-/// Domain separator of the set identifier.
+/// Domain separator of [`message_digest`].
 ///
 /// The digest of the compressed message is used for nothing else, but naming
 /// the purpose costs nothing and keeps the value from ever being mistaken for,
 /// or reused as, a key or a salt.
-const SET_ID_DOMAIN: &[u8] = b"STENOXIDE-v1-fragment-set";
+const MESSAGE_DIGEST_DOMAIN: &[u8] = b"STENOXIDE-v1-fragment-set";
 
 /// One piece of a split payload: the header, followed by its share of the
 /// compressed message.
@@ -136,29 +144,39 @@ pub(crate) enum SplitError {
     IncompleteSet,
     /// More pieces were asked for than the header can count, or none at all.
     UnsupportedCount,
-    /// The system generator could not be read, so no share was produced.
-    ///
-    /// Only the threshold scheme raises this: fragmentation cuts a message
-    /// deterministically and needs no randomness of its own.
+    /// The system generator could not be read, so nothing was produced.
     Entropy(String),
 }
 
-/// The identifier of the message `compressed` belongs to.
+/// A truncated digest of `compressed`, never written in the clear.
 ///
-/// Derived from the content so that every fragment agrees on it without any of
-/// them being told: the sender computes it once, and each fragment carries the
-/// answer rather than the question.
-pub(crate) fn set_identifier(compressed: &[u8]) -> [u8; SET_ID_BYTES] {
+/// The set identifier of the legacy layouts, and the value a threshold set
+/// shares together with its message to check a reconstruction.
+pub(crate) fn message_digest(compressed: &[u8]) -> [u8; SET_ID_BYTES] {
     let mut hasher = Sha3_256::new();
-    hasher.update(SET_ID_DOMAIN);
+    hasher.update(MESSAGE_DIGEST_DOMAIN);
     hasher.update(compressed);
 
     let digest = hasher.finalize();
 
-    let mut identifier = [0u8; SET_ID_BYTES];
-    identifier.copy_from_slice(&digest[..SET_ID_BYTES]);
+    let mut truncated = [0u8; SET_ID_BYTES];
+    truncated.copy_from_slice(&digest[..SET_ID_BYTES]);
 
-    identifier
+    truncated
+}
+
+/// The identifier of one split, fresh from the system generator.
+///
+/// # Errors
+///
+/// Returns [`SplitError::Entropy`] when the generator cannot be read.
+fn random_identifier() -> Result<[u8; SET_ID_BYTES], SplitError> {
+    let mut identifier = [0u8; SET_ID_BYTES];
+    SysRng
+        .try_fill_bytes(&mut identifier)
+        .map_err(|err| SplitError::Entropy(err.to_string()))?;
+
+    Ok(identifier)
 }
 
 /// Cuts `compressed` into `parts` fragments, each carrying its own header.
@@ -191,7 +209,7 @@ pub(crate) fn split_payload(compressed: &[u8], parts: usize) -> Result<Vec<Fragm
         return Err(SplitError::UnsupportedCount);
     }
 
-    let identifier = set_identifier(compressed);
+    let identifier = random_identifier()?;
 
     // Even to within one byte. The remainder is spread over the leading
     // fragments rather than piled onto the last one, which would make that
@@ -303,7 +321,7 @@ pub(crate) fn split_payload_weighted(
         }
     }
 
-    let identifier = set_identifier(compressed);
+    let identifier = random_identifier()?;
 
     let mut fragments = Vec::with_capacity(parts);
     let mut offset = 0usize;
@@ -331,6 +349,8 @@ struct ParsedFragment<'bytes> {
     total: usize,
     /// Which fragment this one claims to be.
     index: usize,
+    /// The layout it was written in.
+    version: u8,
     /// The message it claims to belong to.
     identifier: [u8; SET_ID_BYTES],
     /// Its share of the compressed message.
@@ -349,7 +369,7 @@ fn parse_fragment(fragment: &[u8]) -> Result<ParsedFragment<'_>, SplitError> {
         .ok_or(SplitError::Truncated)?;
 
     let version = header.first().copied().ok_or(SplitError::Truncated)?;
-    if version != FRAGMENT_FORMAT_VERSION {
+    if version != FRAGMENT_FORMAT_VERSION && version != LEGACY_FRAGMENT_FORMAT_VERSION {
         return Err(SplitError::UnknownVersion);
     }
 
@@ -369,6 +389,7 @@ fn parse_fragment(fragment: &[u8]) -> Result<ParsedFragment<'_>, SplitError> {
     Ok(ParsedFragment {
         total,
         index,
+        version,
         identifier,
         body: &fragment[FRAGMENT_HEADER_BYTES..],
     })
@@ -396,6 +417,7 @@ pub(crate) fn reassemble_payload(
 
     let total = parsed_first.total;
     let identifier = parsed_first.identifier;
+    let version = parsed_first.version;
 
     if total == 0 || total > MAX_FRAGMENTS {
         return Err(SplitError::InconsistentTotal);
@@ -415,7 +437,7 @@ pub(crate) fn reassemble_payload(
         if parsed.total != total {
             return Err(SplitError::InconsistentTotal);
         }
-        if parsed.identifier != identifier {
+        if parsed.identifier != identifier || parsed.version != version {
             return Err(SplitError::MixedSets);
         }
 
@@ -438,11 +460,10 @@ pub(crate) fn reassemble_payload(
         compressed.extend_from_slice(body);
     }
 
-    // The last word on whether these pieces are one message. Everything above
-    // compares what the fragments *claim*; this compares what they *are*, and
-    // it is what catches a set whose headers agree because they were copied
-    // rather than because the bodies belong together.
-    if set_identifier(&compressed) != identifier {
+    // A legacy identifier is a digest of the message, so it also checks the
+    // reassembly. A random one has nothing to check: each body arrived under
+    // its own tag.
+    if version == LEGACY_FRAGMENT_FORMAT_VERSION && message_digest(&compressed) != identifier {
         return Err(SplitError::MixedSets);
     }
 
@@ -751,9 +772,17 @@ mod tests {
                 let weighted =
                     split_payload_weighted(&original, &allowances).expect("the set has room");
 
+                // Everything but the identifier, which is drawn per split.
+                let layout = |fragments: &[Fragment]| -> Vec<Vec<u8>> {
+                    fragments
+                        .iter()
+                        .map(|f| [&f[..4], &f[FRAGMENT_HEADER_BYTES..]].concat())
+                        .collect()
+                };
+
                 assert_eq!(
-                    even.iter().map(|f| f.to_vec()).collect::<Vec<_>>(),
-                    weighted.iter().map(|f| f.to_vec()).collect::<Vec<_>>(),
+                    layout(&even),
+                    layout(&weighted),
                     "{length} bytes across {parts} equal containers"
                 );
             }
@@ -794,5 +823,56 @@ mod tests {
 
         let recovered = reassemble_payload(&fragments).expect("a complete set reassembles");
         assert_eq!(recovered.as_slice(), original.as_slice());
+    }
+
+    /// Two sendings of one message must not be linkable, and a guess at it must
+    /// not be checkable against one fragment.
+    #[test]
+    fn two_splits_of_one_message_share_no_identifier() {
+        let original = message(500);
+        let allowances = [1_000usize, 1_000];
+
+        let first = split_payload_weighted(&original, &allowances).expect("the set has room");
+        let second = split_payload_weighted(&original, &allowances).expect("the set has room");
+
+        assert_ne!(
+            first[0][4..FRAGMENT_HEADER_BYTES],
+            second[0][4..FRAGMENT_HEADER_BYTES]
+        );
+    }
+
+    /// A set written by releases up to 4.0.0, byte for byte, computed outside
+    /// this crate from the documented layout.
+    #[test]
+    fn a_set_written_by_an_earlier_release_still_reassembles() {
+        let fragments: [&[u8]; 2] = [
+            &[
+                0x01, 0x02, 0x00, 0x00, 0x12, 0xb2, 0x63, 0x05, 0xed, 0x9c, 0xe8, 0xf7, 0x84, 0x46,
+                0x1f, 0xe5, 0x1a, 0x5a, 0x08, 0x78, 0x6c, 0x65, 0x67, 0x61, 0x63,
+            ],
+            &[
+                0x01, 0x02, 0x00, 0x01, 0x12, 0xb2, 0x63, 0x05, 0xed, 0x9c, 0xe8, 0xf7, 0x84, 0x46,
+                0x1f, 0xe5, 0x1a, 0x5a, 0x08, 0x78, 0x79, 0x20, 0x73, 0x65, 0x74,
+            ],
+        ];
+
+        let recovered = reassemble_payload(&fragments).expect("an earlier set reassembles");
+        assert_eq!(recovered.as_slice(), b"legacy set");
+
+        let mut tampered = fragments[1].to_vec();
+        tampered[FRAGMENT_HEADER_BYTES] ^= 1;
+        assert_eq!(
+            reassemble_payload(&[fragments[0], &tampered]),
+            Err(SplitError::MixedSets)
+        );
+    }
+
+    /// A set is written by one program in one operation, in one layout.
+    #[test]
+    fn a_set_mixing_two_layouts_is_refused() {
+        let mut fragments = split_payload(&message(500), 2).expect("two parts are supported");
+        fragments[1][0] = LEGACY_FRAGMENT_FORMAT_VERSION;
+
+        assert_eq!(reassemble_payload(&fragments), Err(SplitError::MixedSets));
     }
 }

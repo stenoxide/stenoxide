@@ -457,9 +457,16 @@ key they can reach and reveals nothing about the rest — not the message, not i
 length, not how many other pieces exist. What was previously one file to seize
 is now several, and taking all of them is a different problem from taking one.
 **That holds against somebody without the password.** With it, one image yields
-its fragment and the header in front of it: how many pieces there are, which one
-this is, and an identifier computed from the message, which is enough to confirm
-a guess at a short one.
+how many pieces there are, which one this is, and its fragment — a piece of the
+compressed message, which may well show part of the text. The identifier beside
+it is random and says nothing about the message. In sets written by releases up
+to 4.0.0 it was computed from the message, and confirms a guess at a short one.
+
+**Do not run the same split twice on the same photographs.** The identifier is
+drawn afresh each time, so the second run writes different files even for the
+same message and password, and comparing the two shows where something was
+written. This is true of a threshold as well, and it is one more reason to use a
+photograph once.
 
 **What it costs, and this is the part people do not think about.** Three
 photographs sent to one person on one day are a pattern. The cover story that

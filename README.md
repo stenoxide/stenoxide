@@ -362,10 +362,11 @@ each of them, and the set holds no more than one image would.
 | images that may be lost | none | the rest |
 
 What it buys is the other half of that trade: a photograph can be lost without
-losing the message, and fewer than `N` of them do not yield it. They are not
-silent to somebody who has the password, though: each carries an identifier
-computed from the message, so a short or guessable message can be confirmed from
-one image, and two sendings of the same message can be linked.
+losing the message, and fewer than `N` of them do not yield it. Somebody who has
+the password can still read from a single image that it is one of a set, how
+many the set has and how many are needed, and how long the compressed message
+is. Sets written by releases up to 4.0.0 also carry an identifier computed from
+the message, which confirms a guess at a short one.
 
 A payload that would have fitted across the same images when split is refused
 here, and the refusal quotes both figures so the difference is visible rather

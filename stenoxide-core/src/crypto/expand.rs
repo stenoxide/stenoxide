@@ -40,10 +40,10 @@ const INFO_STC_SEED: &[u8] = b"STENOXIDE-v1-stc-seed";
 /// Domain separator for the master key a key-encapsulation shared secret stands
 /// in for.
 ///
-/// The three separators above keep the subkeys of one master key apart from
+/// The separators above keep the subkeys of one master key apart from
 /// each other. This one keeps two *sources* of a master key apart: a password
 /// stretched by Argon2id, and a secret established by key encapsulation. Both
-/// arrive at [`expand_master_key`] and both leave it as the same three subkeys,
+/// arrive at [`expand_master_key`] and both leave it as the same subkeys,
 /// so without this step a KEM secret and an Argon2id output that happened to
 /// agree would produce the same encryption key and the same nonce for two
 /// unrelated messages. The odds are negligible and the separation is free, and
@@ -91,9 +91,9 @@ impl std::error::Error for ExpandError {}
 pub struct DerivedKeys {
     /// XChaCha20-Poly1305 key used to encrypt the compressed payload.
     pub(crate) enc_key: [u8; 32],
-    /// XChaCha20 extended nonce. Derived rather than random: the container's
-    /// perceptual hash already makes the master key unique per image, so a
-    /// stored nonce would be redundant metadata for an attacker to key on.
+    /// XChaCha20 extended nonce, derived rather than random. Used where the
+    /// master key is used once, and to read what releases up to 4.0.0 wrote; a
+    /// password-mode payload carries a nonce computed from its message.
     pub(crate) nonce: [u8; 24],
     /// Key of the synthetic nonce; see [`crate::crypto::aead`].
     pub(crate) nonce_key: [u8; 32],
@@ -196,7 +196,7 @@ impl SharedSecret {
     }
 }
 
-/// Expands an encapsulated shared secret into the same three subkeys a password
+/// Expands an encapsulated shared secret into the same subkeys a password
 /// would have produced.
 ///
 /// The secret takes the place of the password *and* of the perceptual hash: it
@@ -283,7 +283,7 @@ mod tests {
         assert_eq!(keys.stc_seed(), &STC_SEED);
     }
 
-    /// The three subkeys must be independent draws, not the same bytes reused.
+    /// The subkeys must be independent draws, not the same bytes reused.
     ///
     /// They differ only by their info string, so this is what would catch the
     /// domain separation being dropped or two constants colliding.

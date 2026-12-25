@@ -6,17 +6,18 @@
 //!
 //! # What this buys, beyond not having to agree on a password
 //!
-//! In the password modes the key and the nonce are a function of the pair
-//! (perceptual hash of the container, password). That coupling is what makes
-//! reusing a container catastrophic: two messages hidden in one image under one
-//! password are encrypted under the same key *and the same nonce*, which is the
-//! one mistake a stream cipher does not survive. The rule exists, it is in bold
-//! in the README, and it is enforced by nothing but the user's memory.
+//! In the password modes the key and the embedding positions are a function of
+//! the pair (perceptual hash of the container, password). Two messages hidden in
+//! one image under one password therefore share both: their nonces differ, since
+//! each is computed from its message, but comparing the two stego images shows
+//! where something was written. The rule against it is in bold in the README,
+//! and it is enforced by nothing but the user's memory.
 //!
 //! Encapsulation removes the coupling instead of restating the rule. The secret
 //! is drawn fresh by the sender for every message and does not depend on the
 //! container at all, so two messages hidden in two copies of the same image are
-//! encrypted under two unrelated keys. Reuse stops being fatal by construction.
+//! encrypted under two unrelated keys and no longer share a key stream or a
+//! carrier order by construction.
 //!
 //! # Why a hybrid, and why it is smaller than the scheme it replaced
 //!

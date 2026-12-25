@@ -24,6 +24,7 @@ use stenoxide_core::cost::hill::HillCostProvider;
 use stenoxide_core::crypto::aead::XChaCha20Poly1305Cipher;
 use stenoxide_core::crypto::kdf::Argon2Kdf;
 use stenoxide_core::pipeline::{EmbedPipeline, PipelineError};
+use stenoxide_core::stego::sizer::SizerError;
 use stenoxide_core::test_support;
 use tempfile::TempDir;
 use zeroize::Zeroizing;
@@ -323,5 +324,43 @@ fn a_payload_that_fits_fragmented_is_refused_with_an_explanation() {
             assert!(message.contains("smallest container"), "{message}");
         }
         other => panic!("expected a threshold capacity refusal, got: {other:?}"),
+    }
+}
+
+/// The largest payload a set says it admits does embed.
+///
+/// The figure quoted by the refusal is what a user trims their message to, and
+/// each piece is framed and compressed once more on its way into a container.
+#[test]
+fn the_largest_payload_a_set_admits_does_embed() {
+    for threshold in [None, Some(2usize)] {
+        let (directory, covers) = container_set(3);
+        let outputs = output_set(directory.path(), 3);
+        let set = pairs(&covers, &outputs);
+        let embed = |payload: &[u8]| match threshold {
+            None => test_pipeline().embed_set(&set, secret(payload), secret(PASSWORD)),
+            Some(k) => test_pipeline().embed_threshold(&set, k, secret(payload), secret(PASSWORD)),
+        };
+
+        // Far too much, to learn what the set says it has room for.
+        let oversized = support::incompressible_payload(60_000);
+        let (quoted, available) = match embed(&oversized).map(|_| ()) {
+            Err(PipelineError::ThresholdPayloadTooLarge {
+                payload, available, ..
+            }) => (payload, available),
+            Err(PipelineError::Sizer(SizerError::PayloadTooLarge {
+                payload, available, ..
+            })) => (payload, available),
+            other => panic!("expected a capacity refusal, got: {other:?}"),
+        };
+
+        // Incompressible, so the frame around it costs what it cost above.
+        let largest = &oversized[..available - (quoted - oversized.len())];
+        embed(largest).unwrap_or_else(|error| panic!("{threshold:?}: {error}"));
+
+        let (recovered, _report) = test_pipeline()
+            .extract_set(&outputs, secret(PASSWORD))
+            .unwrap_or_else(|error| panic!("{threshold:?}: {error}"));
+        assert_eq!(recovered.as_slice(), largest);
     }
 }

@@ -157,46 +157,22 @@ where
         (KEM_REGION_BITS as f32 / crate::stego::stc::MAX_BPP).ceil() as usize;
 
     // Public permutation for KEM region
-    let public_permutation = generate_pixel_permutation(pixel_count, &public_seed);
+    let mut public_permutation = generate_pixel_permutation(pixel_count, &public_seed);
+    public_permutation.truncate(kem_positions_needed);
 
-    // Secret permutation for header+payload
-    let secret_permutation = generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
+    // Secret permutation for header+payload: what the KEM region left free
+    let mut secret_permutation = generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
+    let kem_positions: std::collections::HashSet<usize> =
+        public_permutation.iter().copied().collect();
+    secret_permutation.retain(|pos| !kem_positions.contains(pos));
 
-    // Step 8 — gather cover symbols and costs in appropriate order
+    // Step 8 — gather cover symbols and costs in appropriate order. The
+    // positions are pixel indices; `frame` turns each into its carrier sample.
+    let mut kem_cover = frame::gather_cover_symbols(&image_buffer, &public_permutation);
+    let kem_costs = frame::reorder_costs(cost_map.costs(), &public_permutation);
 
-    // KEM Region: first N pixels according to public permutation
-    let mut kem_cover: Vec<u8> = public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .map(|&pos| image_buffer.pixels()[pos])
-        .collect();
-
-    let kem_costs: Vec<f32> = public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .map(|&pos| cost_map.costs()[pos])
-        .collect();
-
-    // Header+Payload: remainder according to secret permutation
-    let kem_positions: std::collections::HashSet<usize> = public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .copied()
-        .collect();
-    let remaining_positions = pixel_count - kem_positions_needed;
-    let mut header_payload_cover: Vec<u8> = secret_permutation
-        .iter()
-        .filter(|pos| !kem_positions.contains(pos))
-        .take(remaining_positions)
-        .map(|&pos| image_buffer.pixels()[pos])
-        .collect();
-
-    let header_payload_costs: Vec<f32> = secret_permutation
-        .iter()
-        .filter(|pos| !kem_positions.contains(pos))
-        .take(remaining_positions)
-        .map(|&pos| cost_map.costs()[pos])
-        .collect();
+    let mut header_payload_cover = frame::gather_cover_symbols(&image_buffer, &secret_permutation);
+    let header_payload_costs = frame::reorder_costs(cost_map.costs(), &secret_permutation);
 
     drop(cost_map);
 
@@ -241,30 +217,17 @@ where
     drop(derived_keys);
     drop(secret_stc_config);
 
-    // Step 10 — apply stego symbols back to the buffer
+    // Step 10 — apply stego symbols back to the buffer. The symbols are whole
+    // samples that the coder has already moved by one level in either
+    // direction; writing only their low bit back would turn every change into
+    // LSB replacement, which classical steganalysis measures.
 
-    // KEM Region
-    for (i, &pos) in public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .enumerate()
-    {
-        let carrier_byte = image_buffer.pixels_mut()[pos];
-        let new_lsb = kem_cover[i] & 1;
-        image_buffer.pixels_mut()[pos] = (carrier_byte & !1) | new_lsb;
-    }
-
-    // Header+Payload
-    for (i, &pos) in secret_permutation
-        .iter()
-        .filter(|pos| !kem_positions.contains(pos))
-        .take(remaining_positions)
-        .enumerate()
-    {
-        let carrier_byte = image_buffer.pixels_mut()[pos];
-        let new_lsb = header_payload_cover[i] & 1;
-        image_buffer.pixels_mut()[pos] = (carrier_byte & !1) | new_lsb;
-    }
+    frame::apply_cover_symbols(&mut image_buffer, &public_permutation, &kem_cover);
+    frame::apply_cover_symbols(
+        &mut image_buffer,
+        &secret_permutation,
+        &header_payload_cover,
+    );
 
     frame::write_png(&image_buffer, output_path)?;
 
@@ -308,14 +271,10 @@ where
     let kem_positions_needed =
         (KEM_REGION_BITS as f32 / crate::stego::stc::MAX_BPP).ceil() as usize;
 
-    let public_permutation =
-        crate::stego::permute::generate_pixel_permutation(pixel_count, &public_seed);
+    let mut public_permutation = generate_pixel_permutation(pixel_count, &public_seed);
+    public_permutation.truncate(kem_positions_needed);
 
-    let kem_cover: Vec<u8> = public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .map(|&pos| stego_image.pixels()[pos])
-        .collect();
+    let kem_cover = frame::gather_cover_symbols(&stego_image, &public_permutation);
 
     let stc_config_public = crate::stego::stc::StcConfig::new(public_seed);
     let kem_ciphertext_vec =
@@ -333,33 +292,23 @@ where
         .decapsulate(&kem_ciphertext)
         .map_err(|_| rejected())?;
 
-    let kem_positions_set: std::collections::HashSet<usize> = public_permutation
-        .iter()
-        .take(kem_positions_needed)
-        .copied()
-        .collect();
-    let secret_permutation =
-        crate::stego::permute::generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
-    let remaining_positions = pixel_count - kem_positions_needed;
-    let header_payload_cover: Vec<u8> = secret_permutation
-        .iter()
-        .filter(|pos| !kem_positions_set.contains(pos))
-        .take(remaining_positions)
-        .map(|&pos| stego_image.pixels()[pos])
-        .collect();
+    let kem_positions: std::collections::HashSet<usize> =
+        public_permutation.iter().copied().collect();
+    let mut secret_permutation = generate_pixel_permutation(pixel_count, derived_keys.stc_seed());
+    secret_permutation.retain(|pos| !kem_positions.contains(pos));
+    let header_payload_cover = frame::gather_cover_symbols(&stego_image, &secret_permutation);
 
     let stc_config_secret = crate::stego::stc::StcConfig::new(*derived_keys.stc_seed());
-    let (header_region, payload_region) =
-        crate::pipeline::frame::split_regions(&header_payload_cover);
+    let (header_region, payload_region) = frame::split_regions(&header_payload_cover);
 
     let header = crate::stego::stc::stc_decode_safe(
         header_region,
-        crate::pipeline::frame::LENGTH_HEADER_BITS,
+        frame::LENGTH_HEADER_BITS,
         &stc_config_secret,
     )
     .map_err(|_| rejected())?;
-    let announced = crate::pipeline::frame::decode_length_header(&header).unwrap_or(0);
-    if announced < crate::pipeline::frame::MIN_CIPHERTEXT_BYTES
+    let announced = frame::decode_length_header(&header).unwrap_or(0);
+    if announced < frame::MIN_CIPHERTEXT_BYTES
         || announced.saturating_mul(8) > stc_config_secret.capacity_bits(payload_region.len())
     {
         return Err(rejected());

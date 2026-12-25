@@ -85,9 +85,9 @@ pub enum PipelineError {
     ///
     /// Only ever reported when a payload is being split across several
     /// containers, and only before the password has been used for anything. Two
-    /// images that hash alike produce one key and one nonce under one password,
-    /// so putting two fragments of a single message in them would encrypt both
-    /// under an identical keystream. The fields are positions into the set the
+    /// images that hash alike produce one key and one permutation under one
+    /// password, so two fragments hidden in them would share their positions
+    /// and comparing the two files would reveal the hiding. The fields are positions into the set the
     /// caller passed in, so a front-end can name the two files without this
     /// layer knowing what a file name is.
     SharedSalt {

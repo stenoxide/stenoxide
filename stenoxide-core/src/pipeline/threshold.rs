@@ -83,31 +83,46 @@
 //!
 //! | Field | Width | Meaning |
 //! |-------|-------|---------|
-//! | version | 1 | [`THRESHOLD_FORMAT_VERSION`]. A reader that does not know the value refuses the set. |
+//! | version | 1 | [`THRESHOLD_FORMAT_VERSION`], or [`LEGACY_THRESHOLD_FORMAT_VERSION`] on a set written by an earlier release. A reader that does not know the value refuses the set. |
 //! | total | 1 | `n`, how many shares were produced. |
 //! | threshold | 1 | `k`, how many are needed. |
 //! | index | 2 | Which share this is, big-endian, `0..total`. |
-//! | set identifier | 16 | The identifier of [`crate::pipeline::split`], over the compressed message. |
+//! | set identifier | 16 | Drawn from the system generator, once per split; see [`crate::pipeline::split`]. |
+//!
+//! What is shared is the compressed message followed by its
+//! [`message_digest`], [`SHARE_CHECK_BYTES`] long, which a reconstruction is
+//! checked against. Being shared, it says nothing below the threshold, unlike
+//! the identifier of releases up to 4.0.0, which was that digest in the header
+//! of every share. Those sets are still read.
 //!
 //! Nothing about the split appears outside the encrypted bytes — not in the
 //! file, not in its envelope, and above all not in its name.
 
 use zeroize::Zeroizing;
 
-use crate::pipeline::split::{set_identifier, SplitError, MAX_FRAGMENTS, SET_ID_BYTES};
+use crate::pipeline::split::{message_digest, SplitError, MAX_FRAGMENTS, SET_ID_BYTES};
 
-/// Version of the share header this crate writes and accepts.
+/// Version of the share header this crate writes.
 ///
 /// Distinct from [`crate::pipeline::split::FRAGMENT_FORMAT_VERSION`] so that a
 /// reader can tell a share from a fragment before it does anything with either:
 /// the two are recovered differently and a share read as a fragment would
 /// reassemble into noise.
-pub(crate) const THRESHOLD_FORMAT_VERSION: u8 = 2;
+pub(crate) const THRESHOLD_FORMAT_VERSION: u8 = 4;
+
+/// Version written by releases up to 4.0.0, still read.
+pub(crate) const LEGACY_THRESHOLD_FORMAT_VERSION: u8 = 2;
+
+/// Bytes of digest shared along with the message.
+pub(crate) const SHARE_CHECK_BYTES: usize = SET_ID_BYTES;
 
 /// Bytes of header prefixed to every share before it is encrypted.
 ///
 /// One version, one total, one threshold, two of index, and the set identifier.
 pub(crate) const SHARE_HEADER_BYTES: usize = 1 + 1 + 1 + 2 + SET_ID_BYTES;
+
+/// Bytes every share takes over the length of the compressed message.
+pub(crate) const SHARE_OVERHEAD_BYTES: usize = SHARE_HEADER_BYTES + SHARE_CHECK_BYTES;
 
 /// Smallest threshold that is a threshold.
 ///
@@ -265,7 +280,7 @@ impl CoefficientSource for SystemCoefficients {
 
 /// Splits `compressed` into `total` shares of which any `threshold` recover it.
 ///
-/// Every share is the length of the message plus [`SHARE_HEADER_BYTES`]; see the
+/// Every share is the length of the message plus [`SHARE_OVERHEAD_BYTES`]; see the
 /// module documentation for why that is the point rather than a shortcoming.
 ///
 /// # Errors
@@ -284,11 +299,19 @@ pub(crate) fn split_payload_threshold(
         return Err(SplitError::UnsupportedCount);
     }
 
-    let identifier = set_identifier(compressed);
+    let mut identifier = [0u8; SET_ID_BYTES];
+    coefficients
+        .fill(&mut identifier)
+        .map_err(SplitError::Entropy)?;
+
+    // Sized up front: growing it would leave a copy of the message behind.
+    let mut secret = Zeroizing::new(Vec::with_capacity(compressed.len() + SHARE_CHECK_BYTES));
+    secret.extend_from_slice(compressed);
+    secret.extend_from_slice(&message_digest(compressed));
 
     let mut shares: Vec<Share> = Vec::with_capacity(total);
     for index in 0..total {
-        let mut share = Zeroizing::new(Vec::with_capacity(SHARE_HEADER_BYTES + compressed.len()));
+        let mut share = Zeroizing::new(Vec::with_capacity(SHARE_HEADER_BYTES + secret.len()));
         share.push(THRESHOLD_FORMAT_VERSION);
         share.push(total as u8);
         share.push(threshold as u8);
@@ -303,7 +326,7 @@ pub(crate) fn split_payload_threshold(
     // is the classic way this scheme is broken.
     let mut polynomial = Zeroizing::new(vec![0u8; threshold]);
 
-    for &byte in compressed {
+    for &byte in secret.iter() {
         polynomial[0] = byte;
         coefficients
             .fill(&mut polynomial[1..])
@@ -328,7 +351,9 @@ struct ParsedShare<'bytes> {
     threshold: usize,
     /// Which share this one claims to be.
     index: usize,
-    /// The message it claims to belong to.
+    /// The layout it was written in.
+    version: u8,
+    /// The split it claims to belong to.
     identifier: [u8; SET_ID_BYTES],
     /// Its evaluation of every byte of the message.
     body: &'bytes [u8],
@@ -348,7 +373,7 @@ fn parse_share(share: &[u8]) -> Result<ParsedShare<'_>, SplitError> {
         .ok_or(SplitError::Truncated)?;
 
     let version = header.first().copied().ok_or(SplitError::Truncated)?;
-    if version != THRESHOLD_FORMAT_VERSION {
+    if version != THRESHOLD_FORMAT_VERSION && version != LEGACY_THRESHOLD_FORMAT_VERSION {
         return Err(SplitError::UnknownVersion);
     }
 
@@ -367,6 +392,7 @@ fn parse_share(share: &[u8]) -> Result<ParsedShare<'_>, SplitError> {
         .ok_or(SplitError::Truncated)?;
 
     Ok(ParsedShare {
+        version,
         total,
         threshold,
         index,
@@ -396,6 +422,7 @@ pub(crate) fn reconstruct_payload(
     let total = parsed_first.total;
     let threshold = parsed_first.threshold;
     let identifier = parsed_first.identifier;
+    let version = parsed_first.version;
     let length = parsed_first.body.len();
 
     if total == 0 || total > MAX_SHARES || threshold < MIN_THRESHOLD || threshold > total {
@@ -416,7 +443,7 @@ pub(crate) fn reconstruct_payload(
         if parsed.total != total || parsed.threshold != threshold {
             return Err(SplitError::InconsistentTotal);
         }
-        if parsed.identifier != identifier {
+        if parsed.identifier != identifier || parsed.version != version {
             return Err(SplitError::MixedSets);
         }
         if parsed.index >= total || parsed.body.len() != length {
@@ -449,11 +476,21 @@ pub(crate) fn reconstruct_payload(
         compressed.push(gf_interpolate_at_zero(&column));
     }
 
-    // The last word on whether these shares are one message, exactly as it is
-    // for a fragmented one: everything above compares what the shares *claim*,
-    // and this compares what they reconstruct to.
-    if set_identifier(&compressed) != identifier {
-        return Err(SplitError::MixedSets);
+    // The last word on whether these shares are one message: everything above
+    // compares what they *claim*, and this compares what they reconstruct to.
+    if version == LEGACY_THRESHOLD_FORMAT_VERSION {
+        if message_digest(&compressed) != identifier {
+            return Err(SplitError::MixedSets);
+        }
+    } else {
+        let end = compressed
+            .len()
+            .checked_sub(SHARE_CHECK_BYTES)
+            .ok_or(SplitError::Truncated)?;
+        if message_digest(&compressed[..end])[..] != compressed[end..] {
+            return Err(SplitError::MixedSets);
+        }
+        compressed.truncate(end);
     }
 
     Ok(compressed)
@@ -585,7 +622,7 @@ mod tests {
 
         assert_eq!(shares.len(), 5);
         for share in &shares {
-            assert_eq!(share.len(), SHARE_HEADER_BYTES + original.len());
+            assert_eq!(share.len(), SHARE_OVERHEAD_BYTES + original.len());
         }
     }
 
@@ -922,7 +959,7 @@ mod tests {
         let shares = split(&[], 2, 3);
 
         for share in &shares {
-            assert_eq!(share.len(), SHARE_HEADER_BYTES);
+            assert_eq!(share.len(), SHARE_OVERHEAD_BYTES);
         }
 
         let recovered = reconstruct_payload(&shares[..2]).expect("an empty set reconstructs");
@@ -968,5 +1005,73 @@ mod tests {
             let x = (index + 1) as u8;
             assert_eq!(share[SHARE_HEADER_BYTES], gf_eval(&polynomial, x));
         }
+    }
+
+    /// Two sendings of one message must not be linkable, and a guess at it must
+    /// not be checkable against one share.
+    #[test]
+    fn the_identifier_says_nothing_about_the_message() {
+        let original = message(300);
+
+        let first = split(&original, 2, 3);
+        let second = split(&original, 2, 3);
+
+        assert_ne!(
+            first[0][5..SHARE_HEADER_BYTES],
+            second[0][5..SHARE_HEADER_BYTES]
+        );
+    }
+
+    /// Shares written by releases up to 4.0.0, two of three, computed outside
+    /// this crate from the documented layout.
+    #[test]
+    fn shares_written_by_an_earlier_release_still_reconstruct() {
+        let shares: [&[u8]; 3] = [
+            &[
+                0x02, 0x03, 0x02, 0x00, 0x00, 0x12, 0xb2, 0x63, 0x05, 0xed, 0x9c, 0xe8, 0xf7, 0x84,
+                0x46, 0x1f, 0xe5, 0x1a, 0x5a, 0x08, 0x78, 0x3f, 0x36, 0x34, 0x32, 0x30, 0x2a, 0x73,
+                0x20, 0x36, 0x27,
+            ],
+            &[
+                0x02, 0x03, 0x02, 0x00, 0x01, 0x12, 0xb2, 0x63, 0x05, 0xed, 0x9c, 0xe8, 0xf7, 0x84,
+                0x46, 0x1f, 0xe5, 0x1a, 0x5a, 0x08, 0x78, 0xca, 0xc3, 0xc1, 0xc7, 0xc5, 0xdf, 0x86,
+                0xd5, 0xc3, 0xd2,
+            ],
+            &[
+                0x02, 0x03, 0x02, 0x00, 0x02, 0x12, 0xb2, 0x63, 0x05, 0xed, 0x9c, 0xe8, 0xf7, 0x84,
+                0x46, 0x1f, 0xe5, 0x1a, 0x5a, 0x08, 0x78, 0x99, 0x90, 0x92, 0x94, 0x96, 0x8c, 0xd5,
+                0x86, 0x90, 0x81,
+            ],
+        ];
+
+        for pair in [[0, 1], [0, 2], [2, 1]] {
+            let recovered = reconstruct_payload(&pair.map(|index| shares[index]))
+                .expect("an earlier set reconstructs");
+            assert_eq!(recovered.as_slice(), b"legacy set");
+        }
+    }
+
+    /// A share whose body was changed does not reconstruct into a message.
+    #[test]
+    fn a_reconstruction_that_fails_its_check_is_refused() {
+        let mut shares = split(&message(300), 2, 3);
+        shares[0][SHARE_HEADER_BYTES] ^= 1;
+
+        assert_eq!(
+            reconstruct_payload(&shares[..2]),
+            Err(SplitError::MixedSets)
+        );
+    }
+
+    /// Shares of the two layouts do not lie on one polynomial.
+    #[test]
+    fn shares_of_two_layouts_are_refused() {
+        let mut shares = split(&message(300), 2, 3);
+        shares[1][0] = LEGACY_THRESHOLD_FORMAT_VERSION;
+
+        assert_eq!(
+            reconstruct_payload(&shares[..2]),
+            Err(SplitError::MixedSets)
+        );
     }
 }

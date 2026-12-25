@@ -30,8 +30,8 @@
 //! one raw file, a photograph and a slight crop of it — different files, with
 //! different pixels, and one salt between them.
 //!
-//! Under one password that means one key and one nonce for two messages, which
-//! is the mistake that breaks a stream cipher outright. Nothing about either
+//! Under one password that means one key and one set of positions for two
+//! messages, which comparing the two stego images reveals. Nothing about either
 //! file is wrong, so no gate can refuse them; the only place the condition is
 //! visible at all is here, where several containers are examined together.
 
@@ -146,8 +146,8 @@ const SHARED_SALT_HEADING: &str =
 /// whether the second image has already gone somewhere.
 const SHARED_SALT_ADVICE: &str = "\
   The key is derived from what the image looks like and from your password, so\n\
-  hiding a message in two of these under one password encrypts both under the\n\
-  same key, and anyone holding the two images can then recover what they say.\n\
+  hiding a message in two of these under one password puts both in the same\n\
+  places, and anyone holding the two images can then see that they carry one.\n\
   Give each image its own password, or use only one image from each group.\n";
 
 /// The paths of a set of containers that derive one salt.
@@ -1879,7 +1879,7 @@ mod tests {
         assert!(warned.contains("burst-01.png"), "got: {warned}");
         assert!(warned.contains("burst-02.png"), "got: {warned}");
         assert!(
-            warned.contains("under one password encrypts both under the"),
+            warned.contains("under one password puts both in the same"),
             "the warning must say what the mistake costs: {warned}"
         );
         assert!(

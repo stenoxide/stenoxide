@@ -99,9 +99,9 @@ fn a_flipped_bit_fails_authentication() {
 /// The whole scheme rests on this: the same password and the same container
 /// must always produce the same subkeys.
 ///
-/// Nothing travels with the payload — no salt, no nonce, no seed. The receiver
-/// rebuilds all three from the image and the password alone, so a derivation
-/// that is not reproducible is a payload that is not recoverable.
+/// No salt and no seed travel with the payload. The receiver rebuilds them, and
+/// every key, from the image and the password alone, so a derivation that is not
+/// reproducible is a payload that is not recoverable.
 #[test]
 fn derivation_is_reproducible_and_password_dependent() {
     let first = derive_keys(b"a-passphrase");

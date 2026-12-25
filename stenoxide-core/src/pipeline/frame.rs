@@ -364,6 +364,27 @@ fn big_endian_samples(image: &ImageBuffer) -> Cow<'_, [u8]> {
     )
 }
 
+/// The samples in the byte order of this machine, which is what the TIFF
+/// encoder takes before it records that order in the file it writes.
+fn native_endian_samples(image: &ImageBuffer) -> Cow<'_, [u8]> {
+    let pixels = image.pixels();
+
+    if image.color_space() != ColorSpace::Rgb16 {
+        return Cow::Borrowed(pixels);
+    }
+
+    Cow::Owned(
+        pixels
+            .chunks_exact(2)
+            .flat_map(|pair| match pair {
+                [low, high] => u16::from_le_bytes([*low, *high]).to_ne_bytes(),
+                // Unreachable, as in `big_endian_samples`.
+                _ => [0, 0],
+            })
+            .collect::<Vec<u8>>(),
+    )
+}
+
 /// Compresses the samples into the single zlib stream a PNG carries.
 ///
 /// # Why the file is written twice
@@ -512,7 +533,7 @@ fn write_tiff_internal(image: &ImageBuffer, path: &Path) -> Result<(), OutputErr
 
     let encoder = image::codecs::tiff::TiffEncoder::new(&mut writer);
 
-    let samples = big_endian_samples(image);
+    let samples = native_endian_samples(image);
     encoder
         .write_image(samples.as_ref(), width, height, extended_color)
         .map_err(encoding_failed)?;
@@ -835,6 +856,35 @@ mod tests {
         // Every other layout is written exactly as it is held.
         let flat = container(ColorSpace::Rgba8);
         assert_eq!(big_endian_samples(&flat).as_ref(), flat.pixels());
+    }
+
+    /// A 16-bit TIFF keeps its samples.
+    ///
+    /// The TIFF encoder takes samples in the byte order of the machine, not in
+    /// the big-endian order a PNG demands. Handing it the PNG form swaps the
+    /// two halves of every sample: the picture is destroyed and the payload
+    /// goes with it.
+    #[test]
+    fn a_sixteen_bit_tiff_keeps_its_samples() {
+        let image = ImageBuffer::with_envelope_and_format(
+            vec![0x34, 0x12, 0x78, 0x56, 0xBC, 0x9A],
+            1,
+            1,
+            ColorSpace::Rgb16,
+            ContainerFormat::Tiff,
+            PngEnvelope::synthesised(),
+        );
+        let file = NamedTempFile::new().expect("temporary stego file");
+
+        write_stego(&image, file.path()).expect("a 16-bit TIFF must be writable");
+
+        let bytes = std::fs::read(file.path()).expect("the written file must be readable");
+        let decoded = image::load_from_memory_with_format(&bytes, ImageFormat::Tiff)
+            .expect("the written tiff must decode")
+            .into_rgb16()
+            .into_raw();
+
+        assert_eq!(decoded, vec![0x1234, 0x5678, 0x9ABC]);
     }
 
     /// The whitelisted chunks of the original are written back, in order, ahead

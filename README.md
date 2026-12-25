@@ -11,7 +11,7 @@ the bits are then placed by a Syndrome-Trellis coder that is steered by a HILL
 adaptive cost map, so the changes land in the textured regions where a detector
 has the hardest time finding them. The keys come from the password and from the
 image itself: nothing but the payload bits travels in the container — no header,
-no salt, no nonce, no marker of any kind.
+no salt, no marker of any kind.
 
 When there is no usable photograph to hide a message in, `stenoxide generate`
 builds a container around the message instead. It is a last resort with a
@@ -26,14 +26,17 @@ narrow guarantee, and it is described under [Generate](#generate).
    the embedding path even by mistake.
 2. **Key derivation.** Argon2id stretches the password against a salt derived
    from a perceptual hash of the container, and HKDF-SHA3-512 expands the result
-   into an encryption key, a nonce and the seed of the embedding permutation.
-   The salt is never stored: the receiver recomputes it from the image.
+   into an encryption key, the key of the nonce and the seed of the embedding
+   permutation. The salt is never stored: the receiver recomputes it from the
+   image.
 3. **Payload protection.** The message is compressed with Zstandard at level 19
-   and encrypted with XChaCha20-Poly1305. Extraction authenticates before it
+   and encrypted with XChaCha20-Poly1305 under a nonce computed from the message
+   itself, which is embedded along with it. Extraction authenticates before it
    decompresses, so nothing unverified ever reaches the decoder.
 4. **Adaptive cost map.** HILL assigns every pixel the cost of changing it: low
-   in texture and noise, high in smooth gradients and flat areas. Images too
-   smooth to carry a payload safely are rejected rather than used badly.
+   in texture and noise, high in smooth gradients and flat areas. This ranks
+   positions; it is not a guarantee about the photograph. A picture with large
+   smooth areas is accepted, and its changes crowd into what texture is left.
 5. **STC embedding.** A Fisher-Yates permutation seeded from the derived key
    fixes a secret visiting order, and Syndrome-Trellis Codes embed the payload
    along it while minimising total distortion under the cost map. The embedding
@@ -97,10 +100,11 @@ that line is how you tell them apart before choosing one.
 
 **What it protects.** The payload is encrypted and authenticated, so an attacker
 who suspects the image and cannot guess the password learns nothing about the
-message and cannot alter it undetected. The embedding is designed for
-statistical undetectability: adaptive costs, a low fixed rate and a secret
-permutation are what keep the stego image close enough to the cover for a
-detector to be unable to separate them.
+message and cannot alter it undetected. The embedding is designed to be hard
+to detect: adaptive costs, a low fixed rate and a secret permutation keep the
+stego image close to the cover. How hard has not been established: no
+large-scale evaluation on real photographs backs a claim that no detector can
+separate the two.
 
 **What it does not protect.** A compromised endpoint defeats everything here —
 the message exists in plaintext on both ends. It hides nothing about the fact
@@ -116,9 +120,11 @@ original cover, and without the password.
 > **Read [OPSEC.md](OPSEC.md) before using this for anything that matters.**
 > The guarantees above hold under conditions this tool cannot enforce for you,
 > and one of them is absolute: **never use the same image and the same password
-> for two different messages.** The key and the nonce are both derived from that
-> pair, so reusing it breaks the encryption outright. There is no warning and no
-> recovery.
+> for two different messages.** Both hide under the same key in the same
+> positions, so somebody holding the two stego images can compare them and see
+> that they were modified. There is no warning and no recovery. Releases up to
+> 4.0.0 also derived the nonce from that pair: two messages they hid under one
+> pair break the encryption itself.
 
 ### The experimental public-key mode
 
@@ -129,23 +135,21 @@ agreed beforehand, and it is a **weaker hiding place than the password mode**.
 The encapsulation that carries the message key has to be findable by a receiver
 who does not yet have that key. Its 1120 bytes are therefore ordered by a seed
 computed from the container and the recipient's public key, which is to say by
-something a holder of that public key can compute too. They are still placed
-where the cost map sends them, and their content is indistinguishable from
-noise, but their positions are not secret from such a holder. A detector aimed
-at nine thousand known bits is far stronger than one spread over four
-megapixels, so against the adversary named above this mode may be the difference
-between undetectable and detected. It also carries 1120 bytes less than the same
-container carries under a password.
+something a holder of that public key can compute too. And those bytes are
+**not** indistinguishable from noise: an X-Wing ciphertext has a fixed bit and a
+measurable bias. Without a label, whoever holds the recipient's public key can
+tell, with only a few errors in a hundred, that the image carries a message for that key. They
+cannot read it. The mode also carries 1096 bytes less than the same container
+carries under a password.
 
 The optional label, asked for at the terminal by `embed --label`, enters that
-seed and puts the region back out of reach of anybody who does not know it.
-**It is not a password.** It protects neither confidentiality nor authenticity,
-both of which rest entirely on the encapsulation; it decides only *where* those
-1120 bytes hide. It can be short and memorable, and if it leaks nothing is
-decrypted — only the location is learned, and only by somebody who already holds
-that image. The receiver passes `--label` to `extract` and types the same word.
-Whether a label was used at all is not observable: two stego images, one
-labelled and one not, are indistinguishable to anybody holding neither.
+seed, so finding the region takes the label as well as the public key. The
+receiver passes `--label` to `extract` and types the same word. It protects
+neither confidentiality nor authenticity, both of which rest entirely on the
+encapsulation; it only hides *where* those 1120 bytes are. Because their content
+is recognisable, a label can be guessed by trying candidates against the image,
+with no slow key derivation in the way: a short or common one buys little
+against somebody who has the public key.
 
 **Which mode to use.** If you can agree a strong password over a channel you
 already trust, use the password mode: it is strictly the better hiding place and
@@ -332,8 +336,9 @@ container, so a stego image belonging to a set is indistinguishable from one
 carrying an unsplit message.
 
 **Every image is required.** This splits a message; it does not duplicate it.
-Lose one of the files and the message is gone — there is no threshold, no spare
-piece and no partial recovery. Reading it back needs all of them, in any order:
+Lose one of the files and the message is gone, with no partial recovery, unless
+`--threshold` (below) was asked for. Reading it back needs all of them, in any
+order:
 
 ```sh
 stenoxide extract --input a-out.png --input c-out.png --input b-out.png
@@ -373,9 +378,12 @@ each of them, and the set holds no more than one image would.
 | images needed | all of them | any `N` |
 | images that may be lost | none | the rest |
 
-What it buys is the other half of that trade: an intercepted image says nothing
-whatever about the message — not even to somebody who has the password — until
-`N` of them are in hand, and a photograph can be lost without losing the message.
+What it buys is the other half of that trade: a photograph can be lost without
+losing the message, and fewer than `N` of them do not yield it. Somebody who has
+the password can still read from a single image that it is one of a set, how
+many the set has and how many are needed, and how long the compressed message
+is. Sets written by releases up to 4.0.0 also carry an identifier computed from
+the message, which confirms a guess at a short one.
 
 A payload that would have fitted across the same images when split is refused
 here, and the refusal quotes both figures so the difference is visible rather
@@ -386,9 +394,11 @@ kind of split it was given.
 stenoxide extract --input c-out.png --input a-out.png
 ```
 
-Fewer than `N` images fail with the same sentence every other failure produces.
-It never says how many are missing: that would tell whoever intercepted one how
-many they are looking for.
+Two or more images but fewer than `N` fail with the same sentence every other
+failure produces. It never says how many are missing: that would tell whoever
+intercepted them how many they are looking for. A single image is the exception:
+it cannot be told from an unsplit one before it is read, so with the password
+`extract` succeeds and writes that image's fragment, which is not the message.
 
 One `--input` behaves exactly as it always has, byte for byte, and a stego image
 made before this existed still reads.
@@ -450,8 +460,8 @@ default 2000x2000 containers already admit about 24 KB.
 
 It is a different construction, not a convenience. Each sample of the image is
 drawn from the texture's own distribution *conditioned* on the ciphertext bit it
-carries, so a container holding a message and one holding nothing are draws from
-the same distribution: there is nothing for a detector to separate, whatever it
+carries, so under a password a container holding a message and one holding
+nothing are draws from the same distribution: there is nothing for a detector to separate, whatever it
 is trained on. That also lifts the rate cap, which exists only because a
 photograph's statistics are unknown to the sender — here every sample carries a
 bit:
@@ -460,7 +470,7 @@ bit:
 |---|---|---|
 | capacity, 2000x2000 | ~8 KB | **1.45 MB** |
 | samples changed | a few thousand | none — nothing is changed |
-| optimal detector | hard to beat | **provably a coin toss** |
+| optimal detector | not measured | **provably a coin toss** |
 
 **It hides which, not whether.** What it equalises is "generated around a
 message" against "generated around nothing". It says nothing about "generated"
@@ -482,11 +492,11 @@ stenoxide extract --input a-out.png --input b-out.png --payload-out document.pdf
 ```
 
 The third form reassembles a message that was split across several photographs.
-The order the images are given in does not matter, and all of them are needed;
-a set with a piece missing fails with the same sentence every other failure
-produces, because saying how many pieces there are and which one is absent would
-answer a question about the set that nobody holding an intercepted image is
-entitled to have answered.
+The order the images are given in does not matter, and all of them are needed.
+Two or more with a piece missing fail with the same sentence every other failure
+produces, without saying how many pieces there are or which one is absent. One
+image on its own does not fail: with the password it yields that image's
+fragment, which is not the message.
 
 Without `--payload-out`, extraction writes the recovered message to standard
 output as raw bytes. With it, the payload goes to the file instead, nothing is
@@ -515,8 +525,8 @@ preference:
 |-------------|-----|
 | **Lossless**: PNG, TIFF or lossless WebP | The payload lives in the least significant bits of the samples. A lossy codec rewrites exactly those, so a container saved as JPEG is a destroyed payload rather than a weakened one. WebP and TIFF each have lossy variants that share the extension of their lossless ones, so both are inspected rather than trusted: a lossy WebP and a TIFF whose pixels are JPEG are refused by name, not with a generic "unsupported format". |
 | **Never JPEG-compressed**, whatever it is now | Decoding a JPEG and re-saving it losslessly keeps the pixels the codec produced, 8x8 block grid included. A steganalyst already knows the statistics of that grid, so anything added on top of it stands out against a signal they can model. The gate applies to all three formats: a lossless WebP made from a JPEG is refused exactly as its PNG equivalent is. |
-| **Between 2000x2000 and 128 megapixels** | The embedding rate is capped at 0.02 bits per pixel, and that cap is what keeps the changes invisible. Capacity is therefore a direct function of pixel count: four megapixels buy about 8 KB. Below the minimum there is no useful payload left to carry without raising the rate, and the rate is not negotiable. The upper bound is memory: the analysis costs about sixteen bytes per pixel at its peak, so a larger image is refused rather than left to exhaust the machine. |
-| **Natural texture**: foliage, fabric, stone, grass | A change can only hide where there is already detail to hide it in. Smooth regions — sky, walls, skin, plain backgrounds — offer nothing to hide behind, and an image that is smooth throughout also fails to hash reproducibly, which the key derivation depends on. |
+| **Between 2000x2000 and 128 megapixels** | The embedding rate is capped at 0.02 bits per pixel, which keeps the changes few. Capacity is therefore a direct function of pixel count: four megapixels buy about 8 KB. Below the minimum there is no useful payload left to carry without raising the rate, and the rate is not negotiable. The upper bound is memory: the analysis costs about sixteen bytes per pixel at its peak, so a larger image is refused rather than left to exhaust the machine. |
+| **Natural texture**: foliage, fabric, stone, grass | A change can only hide where there is already detail to hide it in. Smooth regions — sky, walls, skin, plain backgrounds — offer nothing to hide behind. A picture that is flat all over is refused because it does not hash reproducibly; one that is only mostly smooth or blurred is **not** refused, so judge that yourself. |
 
 One more condition the tool cannot check: **the container must not exist
 anywhere else.** An adversary who finds the original subtracts the two images

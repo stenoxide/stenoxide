@@ -33,6 +33,7 @@ use image::{imageops, imageops::FilterType, GrayImage, Luma};
 use sha3::{Digest, Sha3_256};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
+use crate::crypto::aead::SYNTHETIC_NONCE_BYTES;
 use crate::crypto::expand::{expand_master_key, DerivedKeys};
 use crate::crypto::kdf::KeyDeriver;
 use crate::image_io::buffer::{ColorSpace, CoverSource, ImageBuffer};
@@ -98,8 +99,8 @@ const AEAD_KEYSTREAM_OFFSET: u64 = 64;
 ///
 /// # Why it compares and hashes, but still does not print
 ///
-/// Two images that produce one salt produce one key and one nonce under any
-/// given password, so a caller holding several containers has a question worth
+/// Two images that produce one salt produce one key and one permutation under
+/// any given password, so a caller holding several containers has a question worth
 /// asking about them: do any two of these collide? [`PartialEq`], [`Eq`] and
 /// [`Hash`] are derived to answer exactly that, and to answer it in linear time
 /// — grouping by salt needs a hash-map key, and comparing every pair instead
@@ -478,14 +479,24 @@ pub fn compute_stable_phash(img: &ImageBuffer) -> Result<PHashSalt, PHashError> 
 /// salt, and a mistake here surfaces there as an ordinary authentication
 /// failure.
 fn prefix_matches_key(keys: &DerivedKeys, ciphertext_prefix: &[u8]) -> bool {
+    // The layout that carries its nonce, then the one that does not; see
+    // [`crate::crypto::aead`].
+    ciphertext_prefix
+        .split_first_chunk::<SYNTHETIC_NONCE_BYTES>()
+        .is_some_and(|(nonce, rest)| uncovers_a_frame(keys, nonce, rest))
+        || uncovers_a_frame(keys, keys.nonce(), ciphertext_prefix)
+}
+
+/// Whether `ciphertext` decrypts under `nonce` to the start of a Zstandard frame.
+fn uncovers_a_frame(keys: &DerivedKeys, nonce: &[u8; 24], ciphertext: &[u8]) -> bool {
     use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
     use chacha20::XChaCha20;
 
-    let Some(head) = ciphertext_prefix.get(..ZSTD_FRAME_MAGIC.len()) else {
+    let Some(head) = ciphertext.get(..ZSTD_FRAME_MAGIC.len()) else {
         return false;
     };
 
-    let mut cipher = XChaCha20::new(keys.enc_key().into(), keys.nonce().into());
+    let mut cipher = XChaCha20::new(keys.enc_key().into(), nonce.into());
     if cipher.try_seek(AEAD_KEYSTREAM_OFFSET).is_err() {
         return false;
     }
@@ -615,7 +626,7 @@ mod tests {
     use rand::rngs::StdRng;
     use rand::{RngExt, SeedableRng};
 
-    use crate::crypto::aead::{compress_and_encrypt, XChaCha20Poly1305Cipher};
+    use crate::crypto::aead::{compress_and_encrypt, compress_and_seal, XChaCha20Poly1305Cipher};
     use crate::crypto::kdf::{Argon2Kdf, MasterKey};
 
     /// Side length of the synthetic containers below.
@@ -895,10 +906,20 @@ mod tests {
 
         assert!(prefix_matches_key(&keys, &prefix));
 
+        // The same holds when the payload carries its own nonce ahead of it.
+        let sealed = compress_and_seal(
+            b"a payload with its nonce in front of it",
+            &keys,
+            &XChaCha20Poly1305Cipher::new(),
+        )
+        .expect("sealing must succeed");
+        assert!(prefix_matches_key(&keys, &sealed));
+
         // Any other key decrypts the same prefix to bytes that are not a frame
         // header, which is the whole discriminator.
         let other = expand_master_key(&MasterKey::new([0x5Au8; 32])).expect("expansion");
         assert!(!prefix_matches_key(&other, &prefix));
+        assert!(!prefix_matches_key(&other, &sealed));
 
         // A prefix too short to hold the magic number decides nothing.
         assert!(!prefix_matches_key(&keys, &prefix[..3]));

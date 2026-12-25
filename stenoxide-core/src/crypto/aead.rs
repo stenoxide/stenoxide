@@ -12,7 +12,11 @@ use std::io::Read;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::XChaCha20Poly1305;
+use hkdf::SimpleHkdf;
+use sha3::Sha3_512;
 use zeroize::Zeroizing;
+
+use crate::crypto::expand::DerivedKeys;
 
 /// Associated data bound into every tag produced by this crate.
 ///
@@ -189,9 +193,9 @@ pub trait AEADCipher: Send + Sync {
 
 /// The production cipher: XChaCha20-Poly1305.
 ///
-/// The 192-bit extended nonce is what makes the derived — rather than random —
-/// nonce of [`crate::crypto::expand`] safe: the space is far too large for the
-/// birthday bound to matter.
+/// The 192-bit extended nonce leaves no room for two synthetic nonces to meet
+/// by chance. A nonce derived from the image and password is used only where
+/// those are used once: a generated container, or a key encapsulated afresh.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XChaCha20Poly1305Cipher;
 
@@ -380,6 +384,80 @@ pub fn decrypt_and_decompress(
     Ok(plaintext)
 }
 
+/// Bytes of the synthetic nonce carried ahead of a password-mode ciphertext.
+pub(crate) const SYNTHETIC_NONCE_BYTES: usize = 24;
+
+/// Domain separator of the synthetic nonce.
+const INFO_SYNTHETIC_NONCE: &[u8] = b"STENOXIDE-v1-synthetic-nonce";
+
+/// The nonce of one compressed message under one image and password.
+///
+/// HKDF-SHA3-512 over the message itself, salted with a subkey used for nothing
+/// else. Two messages get two nonces, and no random generator takes part, so the
+/// same inputs still produce the same container.
+fn synthetic_nonce(
+    keys: &DerivedKeys,
+    compressed: &[u8],
+) -> Result<[u8; SYNTHETIC_NONCE_BYTES], AEADError> {
+    let mut nonce = [0u8; SYNTHETIC_NONCE_BYTES];
+    SimpleHkdf::<Sha3_512>::new(Some(&keys.nonce_key), compressed)
+        .expand(INFO_SYNTHETIC_NONCE, &mut nonce)
+        .map_err(|err| AEADError::CipherError(err.to_string()))?;
+
+    Ok(nonce)
+}
+
+/// Compresses and encrypts a password-mode payload: `nonce ‖ ciphertext ‖ tag`.
+///
+/// The keys are a function of the image and the password alone, so the nonce
+/// has to come from the message and travel with it: under a derived nonce, a
+/// second message in the same image would reuse the keystream and the
+/// authentication key of the first.
+///
+/// # Errors
+///
+/// As [`compress_and_encrypt`].
+pub(crate) fn compress_and_seal(
+    plaintext: &[u8],
+    keys: &DerivedKeys,
+    cipher: &dyn AEADCipher,
+) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
+    let compressed = compress(plaintext)?;
+    let nonce = synthetic_nonce(keys, &compressed)?;
+    let ciphertext = cipher.encrypt(keys.enc_key(), &nonce, &compressed, STENOXIDE_AAD)?;
+    drop(compressed);
+
+    let mut sealed = Zeroizing::new(Vec::with_capacity(nonce.len() + ciphertext.len()));
+    sealed.extend_from_slice(&nonce);
+    sealed.extend_from_slice(&ciphertext);
+
+    Ok(sealed)
+}
+
+/// Opens a password-mode payload, in either of the layouts this crate has
+/// written.
+///
+/// Nothing in the bytes says which one they are in, and nothing may. The tag
+/// decides: the current layout is tried first, then the one whose nonce was
+/// derived from the image and password and not carried.
+///
+/// # Errors
+///
+/// As [`decrypt_and_decompress`].
+pub(crate) fn open_and_decompress(
+    sealed: &[u8],
+    keys: &DerivedKeys,
+    cipher: &dyn AEADCipher,
+) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
+    if let Some((nonce, ciphertext)) = sealed.split_first_chunk::<SYNTHETIC_NONCE_BYTES>() {
+        if let Ok(compressed) = cipher.decrypt(keys.enc_key(), nonce, ciphertext, STENOXIDE_AAD) {
+            return decompress(compressed.as_slice());
+        }
+    }
+
+    decrypt_and_decompress(sealed, keys.enc_key(), keys.nonce(), cipher)
+}
+
 #[cfg(test)]
 mod tests {
     // The crate-wide bans on panicking helpers reach into `cfg(test)` code as
@@ -389,6 +467,9 @@ mod tests {
     #![allow(clippy::panic)]
 
     use super::*;
+
+    use crate::crypto::expand::expand_master_key;
+    use crate::crypto::kdf::MasterKey;
 
     /// The key the tests encrypt under.
     const KEY: [u8; 32] = [0x2Bu8; 32];
@@ -678,5 +759,69 @@ mod tests {
         assert!(
             std::error::Error::source(&CryptoError::CompressionError("x".to_owned())).is_none()
         );
+    }
+
+    /// The subkeys of one image and password.
+    fn one_image_keys() -> DerivedKeys {
+        expand_master_key(&MasterKey::new([7u8; 32])).expect("expansion must succeed")
+    }
+
+    /// Two messages under one image and password do not share a keystream.
+    #[test]
+    fn different_messages_get_different_nonces() {
+        let (keys, cipher) = (one_image_keys(), XChaCha20Poly1305Cipher::new());
+        let first = compress_and_seal(b"attack at dawn", &keys, &cipher).expect("sealing");
+        let second = compress_and_seal(b"attack at dusk", &keys, &cipher).expect("sealing");
+
+        assert_ne!(
+            first[..SYNTHETIC_NONCE_BYTES],
+            second[..SYNTHETIC_NONCE_BYTES]
+        );
+        assert_ne!(&first[..SYNTHETIC_NONCE_BYTES], keys.nonce());
+
+        for (sealed, message) in [(&first, b"attack at dawn"), (&second, b"attack at dusk")] {
+            let opened = open_and_decompress(sealed, &keys, &cipher).expect("opening");
+            assert_eq!(opened.as_slice(), message);
+        }
+    }
+
+    /// The same message gives the same bytes, so sending it again adds nothing
+    /// an observer could compare.
+    #[test]
+    fn sealing_is_deterministic() {
+        let (keys, cipher) = (one_image_keys(), XChaCha20Poly1305Cipher::new());
+        let first = compress_and_seal(b"the same words", &keys, &cipher).expect("sealing");
+        let again = compress_and_seal(b"the same words", &keys, &cipher).expect("sealing");
+
+        assert_eq!(first.as_slice(), again.as_slice());
+    }
+
+    /// Images made before the nonce travelled with the payload still open.
+    #[test]
+    fn a_payload_under_the_derived_nonce_still_opens() {
+        let (keys, cipher) = (one_image_keys(), XChaCha20Poly1305Cipher::new());
+        let old = compress_and_encrypt(b"an earlier image", keys.enc_key(), keys.nonce(), &cipher)
+            .expect("sealing");
+
+        let opened = open_and_decompress(&old, &keys, &cipher).expect("opening");
+        assert_eq!(opened.as_slice(), b"an earlier image");
+    }
+
+    /// A damaged nonce and a payload too short to hold one are both refused.
+    #[test]
+    fn a_damaged_or_truncated_payload_is_refused() {
+        let (keys, cipher) = (one_image_keys(), XChaCha20Poly1305Cipher::new());
+        let sealed = compress_and_seal(b"intact", &keys, &cipher).expect("sealing");
+
+        let mut damaged = sealed.to_vec();
+        damaged[0] ^= 1;
+
+        for bad in [damaged.as_slice(), &sealed[..SYNTHETIC_NONCE_BYTES], &[]] {
+            let error = open_and_decompress(bad, &keys, &cipher).expect_err("must be refused");
+            assert!(matches!(
+                error,
+                CryptoError::AEADError(AEADError::AuthenticationFailed)
+            ));
+        }
     }
 }

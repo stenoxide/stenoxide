@@ -1,8 +1,9 @@
 //! HKDF-SHA3-512 expansion of the master key into domain-separated subkeys.
 //!
-//! One master key is not enough: the pipeline needs an encryption key, a nonce
-//! and a seed for the embedding permutation, and reusing the same bytes for all
-//! three would tie failures in one component to the security of the others.
+//! One master key is not enough: the pipeline needs an encryption key, a nonce,
+//! the key of the synthetic nonce and a seed for the embedding permutation, and
+//! reusing the same bytes for all of them would tie failures in one component to
+//! the security of the others.
 //! HKDF derives them independently, each under its own `info` string, so that
 //! knowing one reveals nothing about the rest.
 //!
@@ -29,16 +30,20 @@ const INFO_ENC_KEY: &[u8] = b"STENOXIDE-v1-enc-key";
 /// Domain separator for the XChaCha20-Poly1305 nonce.
 const INFO_NONCE: &[u8] = b"STENOXIDE-v1-nonce";
 
+/// Domain separator for the key the synthetic nonce of a password-mode payload
+/// is computed under.
+const INFO_NONCE_KEY: &[u8] = b"STENOXIDE-v1-synthetic-nonce-key";
+
 /// Domain separator for the seed of the Syndrome-Trellis Codes permutation.
 const INFO_STC_SEED: &[u8] = b"STENOXIDE-v1-stc-seed";
 
 /// Domain separator for the master key a key-encapsulation shared secret stands
 /// in for.
 ///
-/// The three separators above keep the subkeys of one master key apart from
+/// The separators above keep the subkeys of one master key apart from
 /// each other. This one keeps two *sources* of a master key apart: a password
 /// stretched by Argon2id, and a secret established by key encapsulation. Both
-/// arrive at [`expand_master_key`] and both leave it as the same three subkeys,
+/// arrive at [`expand_master_key`] and both leave it as the same subkeys,
 /// so without this step a KEM secret and an Argon2id output that happened to
 /// agree would produce the same encryption key and the same nonce for two
 /// unrelated messages. The odds are negligible and the separation is free, and
@@ -86,10 +91,12 @@ impl std::error::Error for ExpandError {}
 pub struct DerivedKeys {
     /// XChaCha20-Poly1305 key used to encrypt the compressed payload.
     pub(crate) enc_key: [u8; 32],
-    /// XChaCha20 extended nonce. Derived rather than random: the container's
-    /// perceptual hash already makes the master key unique per image, so a
-    /// stored nonce would be redundant metadata for an attacker to key on.
+    /// XChaCha20 extended nonce, derived rather than random. Used where the
+    /// master key is used once, and to read what releases up to 4.0.0 wrote; a
+    /// password-mode payload carries a nonce computed from its message.
     pub(crate) nonce: [u8; 24],
+    /// Key of the synthetic nonce; see [`crate::crypto::aead`].
+    pub(crate) nonce_key: [u8; 32],
     /// Seed of the Fisher-Yates permutation used by the embedding layer.
     pub(crate) stc_seed: [u8; 32],
 }
@@ -149,12 +156,15 @@ pub fn expand_master_key(mk: &MasterKey) -> Result<DerivedKeys, ExpandError> {
     let mut keys = DerivedKeys {
         enc_key: [0u8; 32],
         nonce: [0u8; 24],
+        nonce_key: [0u8; 32],
         stc_seed: [0u8; 32],
     };
 
     hkdf.expand(INFO_ENC_KEY, &mut keys.enc_key)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
     hkdf.expand(INFO_NONCE, &mut keys.nonce)
+        .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
+    hkdf.expand(INFO_NONCE_KEY, &mut keys.nonce_key)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
     hkdf.expand(INFO_STC_SEED, &mut keys.stc_seed)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
@@ -186,7 +196,7 @@ impl SharedSecret {
     }
 }
 
-/// Expands an encapsulated shared secret into the same three subkeys a password
+/// Expands an encapsulated shared secret into the same subkeys a password
 /// would have produced.
 ///
 /// The secret takes the place of the password *and* of the perceptual hash: it
@@ -273,7 +283,7 @@ mod tests {
         assert_eq!(keys.stc_seed(), &STC_SEED);
     }
 
-    /// The three subkeys must be independent draws, not the same bytes reused.
+    /// The subkeys must be independent draws, not the same bytes reused.
     ///
     /// They differ only by their info string, so this is what would catch the
     /// domain separation being dropped or two constants colliding.

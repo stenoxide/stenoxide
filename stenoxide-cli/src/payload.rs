@@ -15,7 +15,7 @@
 //! authenticates before anything is decompressed — a header would never be
 //! parsed under the wrong password. There is already a header inside the
 //! encryption, the Zstandard frame header, and it troubles nobody. The rule
-//! about carrying no header, salt, nonce or marker is about the *container*,
+//! about carrying no header, salt or marker is about the *container*,
 //! about what travels outside the encryption.
 //!
 //! It was rejected for two other reasons.

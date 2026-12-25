@@ -50,7 +50,7 @@ use crate::stego::stc::MAX_BPP;
 const STC_EFFICIENCY: f32 = 0.85;
 
 /// Bytes of Poly1305 tag carried inside the embedded bits.
-const MAC_OVERHEAD_BYTES: usize = 16;
+pub(crate) const MAC_OVERHEAD_BYTES: usize = 16;
 
 /// Bytes of X-Wing ciphertext carried alongside an asymmetric payload.
 ///

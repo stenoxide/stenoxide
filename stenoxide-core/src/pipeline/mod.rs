@@ -72,7 +72,9 @@ use crate::image_io::phash::{
 };
 use crate::image_io::validate::load_and_validate;
 use crate::stego::permute::generate_pixel_permutation;
-use crate::stego::sizer::{compute_capacity, validate_payload_fits, EmbeddingMode, SizerError};
+use crate::stego::sizer::{
+    compute_capacity, validate_payload_fits, EmbeddingMode, SizerError, MAC_OVERHEAD_BYTES,
+};
 use crate::stego::stc::{stc_decode_safe, stc_encode_safe, StcConfig};
 
 pub use crate::pipeline::error::{OutputError, PipelineError};
@@ -88,6 +90,15 @@ pub use crate::pipeline::embed_for_recipient::embed_for_recipient;
 /// let the discriminator seek past the block the AEAD reserves for its one-time
 /// MAC key.
 const PROVISIONAL_PREFIX_BYTES: usize = 64;
+
+/// What a piece of a set costs on its way into a container, over its own header
+/// and the frame.
+///
+/// It takes the ordinary path, which compresses it again — Zstandard adds up to
+/// eighteen bytes to data it cannot shrink, at the largest size a container
+/// admits — and the fit check of that path counts the tag the sizer has already
+/// charged.
+const PIECE_OVERHEAD_BYTES: usize = 18 + MAC_OVERHEAD_BYTES;
 
 /// What one embedding operation did to the container.
 ///
@@ -448,7 +459,8 @@ where
                 capacity
                     .available_bytes()
                     .saturating_sub(frame::FRAME_OVERHEAD_BYTES)
-                    .saturating_sub(split::FRAGMENT_HEADER_BYTES),
+                    .saturating_sub(split::FRAGMENT_HEADER_BYTES)
+                    .saturating_sub(PIECE_OVERHEAD_BYTES),
             );
             salts.push(salt);
         }
@@ -567,7 +579,8 @@ where
                 capacity
                     .available_bytes()
                     .saturating_sub(frame::FRAME_OVERHEAD_BYTES)
-                    .saturating_sub(threshold::SHARE_OVERHEAD_BYTES),
+                    .saturating_sub(threshold::SHARE_OVERHEAD_BYTES)
+                    .saturating_sub(PIECE_OVERHEAD_BYTES),
             );
             salts.push(salt);
         }

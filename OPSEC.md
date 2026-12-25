@@ -480,9 +480,10 @@ channels, or accept that the pattern is visible and decide whether it is
 explainable.
 
 **Every piece is required.** This is fragmentation, not redundancy: lose one
-file and the message is gone for good. There is no threshold, no spare and no
-partial recovery. If the images travel by a route that sometimes loses things,
-that risk is now multiplied by the number of pieces.
+file and the message is gone for good, unless you asked for `--threshold`, which
+spends capacity so that some images may be lost. If the images travel by a route
+that sometimes loses things, a plain split multiplies that risk by the number of
+pieces.
 
 **Two photographs that look alike are refused, and you should not try to get
 around it.** The key is derived from what the image looks like, so two frames of

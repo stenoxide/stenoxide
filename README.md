@@ -320,8 +320,9 @@ container, so a stego image belonging to a set is indistinguishable from one
 carrying an unsplit message.
 
 **Every image is required.** This splits a message; it does not duplicate it.
-Lose one of the files and the message is gone — there is no threshold, no spare
-piece and no partial recovery. Reading it back needs all of them, in any order:
+Lose one of the files and the message is gone, with no partial recovery, unless
+`--threshold` (below) was asked for. Reading it back needs all of them, in any
+order:
 
 ```sh
 stenoxide extract --input a-out.png --input c-out.png --input b-out.png

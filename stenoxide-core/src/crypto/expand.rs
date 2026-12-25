@@ -1,8 +1,9 @@
 //! HKDF-SHA3-512 expansion of the master key into domain-separated subkeys.
 //!
-//! One master key is not enough: the pipeline needs an encryption key, a nonce
-//! and a seed for the embedding permutation, and reusing the same bytes for all
-//! three would tie failures in one component to the security of the others.
+//! One master key is not enough: the pipeline needs an encryption key, a nonce,
+//! the key of the synthetic nonce and a seed for the embedding permutation, and
+//! reusing the same bytes for all of them would tie failures in one component to
+//! the security of the others.
 //! HKDF derives them independently, each under its own `info` string, so that
 //! knowing one reveals nothing about the rest.
 //!
@@ -28,6 +29,10 @@ const INFO_ENC_KEY: &[u8] = b"STENOXIDE-v1-enc-key";
 
 /// Domain separator for the XChaCha20-Poly1305 nonce.
 const INFO_NONCE: &[u8] = b"STENOXIDE-v1-nonce";
+
+/// Domain separator for the key the synthetic nonce of a password-mode payload
+/// is computed under.
+const INFO_NONCE_KEY: &[u8] = b"STENOXIDE-v1-synthetic-nonce-key";
 
 /// Domain separator for the seed of the Syndrome-Trellis Codes permutation.
 const INFO_STC_SEED: &[u8] = b"STENOXIDE-v1-stc-seed";
@@ -90,6 +95,8 @@ pub struct DerivedKeys {
     /// perceptual hash already makes the master key unique per image, so a
     /// stored nonce would be redundant metadata for an attacker to key on.
     pub(crate) nonce: [u8; 24],
+    /// Key of the synthetic nonce; see [`crate::crypto::aead`].
+    pub(crate) nonce_key: [u8; 32],
     /// Seed of the Fisher-Yates permutation used by the embedding layer.
     pub(crate) stc_seed: [u8; 32],
 }
@@ -149,12 +156,15 @@ pub fn expand_master_key(mk: &MasterKey) -> Result<DerivedKeys, ExpandError> {
     let mut keys = DerivedKeys {
         enc_key: [0u8; 32],
         nonce: [0u8; 24],
+        nonce_key: [0u8; 32],
         stc_seed: [0u8; 32],
     };
 
     hkdf.expand(INFO_ENC_KEY, &mut keys.enc_key)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
     hkdf.expand(INFO_NONCE, &mut keys.nonce)
+        .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
+    hkdf.expand(INFO_NONCE_KEY, &mut keys.nonce_key)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;
     hkdf.expand(INFO_STC_SEED, &mut keys.stc_seed)
         .map_err(|err| ExpandError::HkdfError(err.to_string()))?;

@@ -18,8 +18,9 @@
 //!    rate-distortion bound exactly, so a fraction of the gross bits is spent on
 //!    the code itself. `STC_EFFICIENCY` is the conservative share that
 //!    survives.
-//! 3. **The cryptographic overhead.** The Poly1305 tag rides inside the embedded
-//!    bits and is not payload, so it comes off the top.
+//! 3. **The cryptographic overhead.** The Poly1305 tag, and under a password the
+//!    nonce, ride inside the embedded bits and are not payload, so they come off
+//!    the top.
 //!
 //! # Why the error says so little
 //!
@@ -35,6 +36,7 @@
 use std::fmt;
 
 use crate::cost::CostMap;
+use crate::crypto::aead::SYNTHETIC_NONCE_BYTES;
 use crate::stego::stc::MAX_BPP;
 
 /// Share of the gross capacity that survives Syndrome-Trellis coding.
@@ -109,6 +111,18 @@ pub enum EmbeddingMode {
 }
 
 impl EmbeddingMode {
+    /// Bytes of nonce this mode embeds alongside the ciphertext.
+    ///
+    /// Only the password mode carries one: under a recipient key every message
+    /// has a key of its own, and the derived nonce is used once.
+    fn nonce_bytes(self) -> usize {
+        match self {
+            EmbeddingMode::Symmetric => SYNTHETIC_NONCE_BYTES,
+            #[cfg(feature = "pqc")]
+            EmbeddingMode::AsymmetricPqc => 0,
+        }
+    }
+
     /// Bytes this mode spends on getting the key to the recipient.
     ///
     /// Zero for [`EmbeddingMode::Symmetric`], where the key never travels: the
@@ -201,6 +215,7 @@ pub fn compute_capacity(cost_map: &CostMap<'_>, mode: EmbeddingMode) -> Capacity
     // subtraction that should wrap into an enormous one.
     let available_bytes = (net_capacity_bits / BITS_PER_BYTE)
         .saturating_sub(MAC_OVERHEAD_BYTES)
+        .saturating_sub(mode.nonce_bytes())
         .saturating_sub(mode.key_transport_overhead_bytes());
 
     CapacityReport {
@@ -291,7 +306,7 @@ mod tests {
         assert_eq!(report.mac_overhead_bytes(), MAC_OVERHEAD_BYTES);
         assert_eq!(
             report.available_bytes(),
-            report.net_capacity_bits() / BITS_PER_BYTE - MAC_OVERHEAD_BYTES
+            report.net_capacity_bits() / BITS_PER_BYTE - MAC_OVERHEAD_BYTES - SYNTHETIC_NONCE_BYTES
         );
     }
 

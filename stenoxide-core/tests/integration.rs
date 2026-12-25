@@ -522,6 +522,9 @@ fn the_capacity_boundary_is_exact_and_the_last_payload_that_fits_round_trips() {
     /// Bytes of Poly1305 tag appended to every ciphertext by the construction.
     const TAG_BYTES: usize = 16;
 
+    /// Bytes of nonce embedded ahead of it, which the sizer charges itself.
+    const NONCE_BYTES: usize = 24;
+
     let available = {
         let cover = load_and_validate(&support::textured_cover()).expect("the cover must load");
         let cost_map = HillCostProvider::new()
@@ -600,7 +603,7 @@ fn the_capacity_boundary_is_exact_and_the_last_payload_that_fits_round_trips() {
         Ok(report) => report,
         Err(error) => panic!("the largest payload that fits must embed: {error}"),
     };
-    assert_eq!(report.payload_bytes, sealed_len(largest));
+    assert_eq!(report.payload_bytes, NONCE_BYTES + sealed_len(largest));
     assert!(report.effective_bpp < 0.02);
 
     let (recovered, _report) = test_pipeline()

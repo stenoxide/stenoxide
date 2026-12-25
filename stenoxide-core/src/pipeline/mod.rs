@@ -24,10 +24,11 @@
 //!
 //! # What travels in the container
 //!
-//! Nothing but bits. No metadata, no salt, no nonce, no length prefix outside
-//! the frame described in `frame`: the salt is recomputed from the image, the
-//! nonce and the permutation seed are derived from it, and the only thing the
-//! receiver is told is how many ciphertext bytes to decode.
+//! Nothing but bits. No metadata, no salt, no length prefix outside the frame
+//! described in `frame`: the salt is recomputed from the image and the
+//! permutation seed is derived from it. The payload is the nonce, computed from
+//! the message, followed by the ciphertext, and the only thing the receiver is
+//! told is how many of those bytes to decode.
 
 pub mod error;
 
@@ -55,8 +56,8 @@ use zeroize::Zeroizing;
 use crate::cost::hill::{CostError, HillCostProvider};
 use crate::cost::CostProvider;
 use crate::crypto::aead::{
-    compress, compress_and_encrypt, decompress, decrypt_and_decompress, AEADCipher, AEADError,
-    CryptoError, XChaCha20Poly1305Cipher,
+    compress, compress_and_seal, decompress, open_and_decompress, AEADCipher, AEADError,
+    CryptoError, XChaCha20Poly1305Cipher, SYNTHETIC_NONCE_BYTES,
 };
 use crate::crypto::expand::{expand_master_key, DerivedKeys};
 use crate::crypto::kdf::{Argon2Kdf, KeyDeriver};
@@ -265,14 +266,9 @@ where
         drop(master_key);
 
         // Step 5 — the message becomes ciphertext. The intermediate compressed
-        // buffer lives and dies inside `compress_and_encrypt`; the plaintext is
+        // buffer lives and dies inside `compress_and_seal`; the plaintext is
         // dropped the moment it returns, which is the last instant it is needed.
-        let ciphertext = compress_and_encrypt(
-            plaintext.as_slice(),
-            derived_keys.enc_key(),
-            derived_keys.nonce(),
-            &self.aead,
-        )?;
+        let ciphertext = compress_and_seal(plaintext.as_slice(), &derived_keys, &self.aead)?;
         drop(plaintext);
 
         // Step 6 — the cost map borrows the image for as long as it lives.
@@ -287,7 +283,11 @@ where
         // the payload here because the sizer measures the container as a whole
         // and knows nothing about the header region.
         let capacity = compute_capacity(&cost_map, EmbeddingMode::Symmetric);
-        validate_payload_fits(ciphertext.len() + frame::FRAME_OVERHEAD_BYTES, &capacity)?;
+        // The nonce is already charged by the sizer.
+        validate_payload_fits(
+            ciphertext.len() - SYNTHETIC_NONCE_BYTES + frame::FRAME_OVERHEAD_BYTES,
+            &capacity,
+        )?;
 
         // Step 8 — the secret visiting order. It depends only on the seed and on
         // the pixel count, both of which the receiver can reproduce.
@@ -388,13 +388,12 @@ where
     ///
     /// # Why the salts are compared first
     ///
-    /// Two containers that derive one salt produce one key and one nonce under
-    /// one password. For two unrelated messages that is a hazard the front-end
-    /// warns about; here it would be this function encrypting two fragments of
-    /// *the same message* under an identical keystream, which is the worst case
-    /// of nonce reuse there is and would be entirely self-inflicted. The set is
-    /// therefore refused before the password is used for anything, and there is
-    /// no flag to proceed anyway.
+    /// Two containers that derive one salt produce one key and one permutation
+    /// under one password, so two fragments of a message would be hidden in the
+    /// same positions, and comparing the two images would show where. That
+    /// would be entirely self-inflicted. The set is therefore refused before
+    /// the password is used for anything, and there is no flag to proceed
+    /// anyway.
     ///
     /// # Errors
     ///
@@ -574,9 +573,8 @@ where
         }
 
         // Step 2 — the shared-salt gate. Two containers of one threshold set
-        // that derive one key would encrypt two shares of one message under an
-        // identical keystream, which is the same self-inflicted nonce reuse the
-        // fragmented path refuses.
+        // that derive one key would hide two shares in the same positions,
+        // which is what the fragmented path refuses too.
         if let Some((first, second)) = first_shared_salt(&salts) {
             return Err(PipelineError::SharedSalt { first, second });
         }
@@ -1122,12 +1120,7 @@ where
 
         // Step 9 — authentication, then decompression. Nothing reaches the
         // Zstandard decoder that the Poly1305 tag has not already vouched for.
-        let outcome = decrypt_and_decompress(
-            ciphertext.as_slice(),
-            derived_keys.enc_key(),
-            derived_keys.nonce(),
-            &self.aead,
-        );
+        let outcome = open_and_decompress(ciphertext.as_slice(), derived_keys, &self.aead);
 
         match outcome {
             Ok(plaintext) => Ok(Attempt::Recovered {

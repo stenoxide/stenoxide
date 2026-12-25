@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! password + phash --Argon2id--> MasterKey
-//!                  --HKDF-SHA3-512--> DerivedKeys { enc_key, nonce, stc_seed }
+//!                  --HKDF-SHA3-512--> DerivedKeys { enc_key, nonce, nonce_key, stc_seed }
 //! plaintext --zstd--> compressed --XChaCha20-Poly1305--> ciphertext
 //! ```
 //!
@@ -23,7 +23,7 @@
 //! ```text
 //! recipient public key --X-Wing--> shared secret + kem ciphertext
 //!                      --HKDF-SHA3-512--> MasterKey
-//!                      --HKDF-SHA3-512--> DerivedKeys { enc_key, nonce, stc_seed }
+//!                      --HKDF-SHA3-512--> DerivedKeys { enc_key, nonce, nonce_key, stc_seed }
 //! ```
 //!
 //! The two sources meet at `DerivedKeys` and nowhere earlier, and they are kept
